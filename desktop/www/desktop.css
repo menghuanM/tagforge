@@ -1,0 +1,400 @@
+/* ============================================================
+   TagForge desktop layer — 只做桌面端适配，不改原设计 token
+   ============================================================ */
+
+html, body { overscroll-behavior: none; overflow: hidden; }
+
+/* ============================================================
+   响应式：窗口缩放时让布局重排，而不是整体溢出被裁
+   ============================================================ */
+.app { min-width: 0; min-height: 0; }
+
+/* 纯 Tag 页：右侧栏随窗口收缩，下限 220px，保留手动折叠 */
+.view-tag { grid-template-columns: minmax(0, 1fr) clamp(220px, 23vw, 340px); }
+.view-tag.side-collapsed { grid-template-columns: minmax(0, 1fr) 22px; }
+
+/* 图片页：三栏一起收缩，编辑区优先保留最小宽度 */
+.view-wd { grid-template-columns: clamp(176px, 18vw, 236px) minmax(280px, 1fr) clamp(248px, 26vw, 372px); }
+
+/* 词库管理整页：三栏一起收缩，标签网格优先保留空间 */
+.view-lib { grid-template-columns: clamp(168px, 15vw, 214px) minmax(320px, 1fr) clamp(236px, 20vw, 300px); }
+
+/* 窄窗口：隐藏次要信息，保证主控件可用 */
+@media (max-width: 1120px) {
+  .titlebar .path { display: none; }
+  .paste-head .pm { display: none; }
+  #sbHints { display: none; }
+  .statusbar .st.opt { display: none; }
+}
+
+@media (max-width: 980px) {
+  .view-tag { grid-template-columns: minmax(0, 1fr) 210px; }
+  .view-wd { grid-template-columns: 168px minmax(260px, 1fr) 232px; }
+  .view-lib { grid-template-columns: 156px minmax(280px, 1fr) 208px; }
+  .lib-side { display: none; }
+  .tip-card { display: none; }
+  .neg-card .neg-body textarea { height: 72px; }
+}
+
+@media (max-width: 860px) {
+  .view-tag { grid-template-columns: minmax(0, 1fr) 22px; }
+  .view-tag .tag-side > section { display: none; }
+  .view-tag .side-toggle { display: grid !important; left: 1px; }
+  .view-wd { grid-template-columns: 150px minmax(240px, 1fr) 210px; }
+  .view-lib { grid-template-columns: 136px minmax(240px, 1fr); }
+  .menubar button:nth-child(n+5) { display: none; }
+}
+
+/* 侧栏收起状态下，任何宽度都不显示内容 */
+.view-tag.side-collapsed .tag-side > section { display: none; }
+.view-tag.side-collapsed .side-toggle { left: 1px; }
+
+body[data-desktop="1"] {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+body[data-desktop="1"] input,
+body[data-desktop="1"] textarea,
+body[data-desktop="1"] .prompt-text,
+body[data-desktop="1"] .nm,
+body[data-desktop="1"] .zh {
+  user-select: text;
+  -webkit-user-select: text;
+}
+body[data-desktop="1"] img { -webkit-user-drag: none; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background-clip: padding-box; }
+
+/* 桌面端不需要模拟反推进度层 */
+.runner { display: none !important; }
+.cand-card[hidden] { display: none !important; }
+
+/* ---------- 图片渲染 ---------- */
+.thumb .art img,
+.mini-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.frame { background: #0a0d12; }
+[data-theme="light"] .frame { background: #f1f4f9; }
+
+/* ---------- 队列空状态 ---------- */
+.q-list.is-empty { grid-template-columns: 1fr; align-content: center; }
+.q-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 26px 14px;
+  text-align: center;
+  color: var(--tx-2);
+  font-size: 11.5px;
+  line-height: 1.8;
+}
+.q-empty .ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--acc);
+  background: var(--acc-soft);
+  border: 1px solid color-mix(in srgb, var(--acc) 28%, transparent);
+}
+.q-empty .ico svg { width: 18px; height: 18px; }
+.q-empty b { color: var(--tx-1); font-size: 12px; font-weight: 600; }
+
+/* ---------- 提示词来源卡片 ---------- */
+.src-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+.src-body { flex: 1; min-height: 0; padding: 9px 10px; display: flex; }
+#srcText {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  resize: none;
+  outline: none;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-3);
+  color: var(--tx-1);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+#srcText::placeholder { color: var(--tx-2); }
+#srcText:focus { border-color: var(--line-2); }
+.src-card .sec-foot .lbl b { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+
+/* ---------- 窗口缩放热区 ---------- */
+.tf-rz { position: fixed; z-index: 9000; background: transparent; }
+.tf-rz.n  { top: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.tf-rz.s  { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.tf-rz.w  { left: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.tf-rz.e  { right: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.tf-rz.nw { left: 0; top: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.tf-rz.ne { right: 0; top: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.tf-rz.sw { left: 0; bottom: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.tf-rz.se { right: 0; bottom: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+body.tf-max .tf-rz { display: none; }
+
+/* ---------- 标题栏拖动 ---------- */
+.titlebar { cursor: default; }
+.titlebar .brand,
+.titlebar .path { cursor: default; }
+.titlebar .path:hover { border-color: var(--line-2); color: var(--tx-1); }
+
+/* ---------- 菜单 ---------- */
+.tf-menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 196px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  animation: tfMenuIn .12s ease-out;
+}
+@keyframes tfMenuIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.tf-mi {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--tx-1);
+  text-align: left;
+  white-space: nowrap;
+}
+.tf-mi:hover { background: var(--panel-2); color: var(--tx); }
+.tf-mi .k { margin-left: auto; font-family: var(--mono); font-size: 9.5px; color: var(--tx-2); }
+.tf-mi .i { width: 14px; height: 14px; display: grid; place-items: center; color: var(--tx-2); }
+.tf-mi .i svg { width: 13px; height: 13px; }
+.tf-sep { height: 1px; margin: 4px 6px; background: var(--line); }
+
+/* ---------- 模态框 ---------- */
+.tf-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  background: rgba(4, 7, 12, .58);
+  backdrop-filter: blur(3px);
+  animation: tfFade .14s ease-out;
+}
+@keyframes tfFade { from { opacity: 0; } to { opacity: 1; } }
+.tf-modal {
+  width: 420px;
+  max-width: calc(100vw - 60px);
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  animation: tfPop .16s ease-out;
+}
+@keyframes tfPop { from { opacity: 0; transform: scale(.97) translateY(4px); } to { opacity: 1; transform: none; } }
+.tf-modal .m-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 46px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.tf-modal .m-head b { font-size: 13px; }
+.tf-modal .m-head .grow { flex: 1; }
+.tf-modal .m-body { padding: 16px 16px 18px; }
+.tf-modal .m-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.tf-modal .m-foot .grow { flex: 1; }
+
+.tf-about { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.tf-about .mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(140deg, var(--acc), var(--acc-2));
+  box-shadow: 0 8px 20px rgba(109, 134, 255, .32), inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+.tf-about .mark svg { width: 22px; height: 22px; }
+.tf-about .t { font-size: 16px; font-weight: 650; letter-spacing: .2px; }
+.tf-about .s { font-size: 10.5px; color: var(--tx-2); font-family: var(--mono); margin-top: 2px; }
+.tf-rows { display: flex; flex-direction: column; gap: 7px; font-size: 11.5px; color: var(--tx-1); }
+.tf-row { display: flex; align-items: center; gap: 10px; }
+.tf-row .lab { color: var(--tx-2); width: 76px; flex: 0 0 auto; }
+.tf-row .val { font-family: var(--mono); font-size: 10.5px; color: var(--tx-1); word-break: break-all; }
+.tf-keys { display: flex; flex-direction: column; gap: 7px; font-size: 11.5px; }
+.tf-keys .r { display: flex; align-items: center; gap: 8px; color: var(--tx-1); }
+.tf-keys .r .grow { flex: 1; }
+.tf-seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--panel-2); }
+.tf-seg button { height: 24px; padding: 0 10px; border-radius: 6px; font-size: 11px; color: var(--tx-2); font-weight: 600; }
+.tf-seg button.on { background: var(--raised-2); color: var(--tx); }
+
+/* ============================================================
+   1080P 可读性：原原型正文 10~11px 在 1080P 上偏细偏暗
+   ============================================================ */
+.cat-pop { width: min(880px, calc(100vw - 120px)); max-height: min(620px, calc(100vh - 200px)); }
+.cat-pop-head .t { font-size: 12.5px; }
+.cat-pop-head .m { font-size: 11px; }
+.cat-pop-search input { font-size: 12.5px; }
+
+.cat-tag {
+  height: 29px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 7px;
+}
+.cat-tag i {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--tx-1);
+}
+
+/* 标签块里的中英对照也加粗提亮一档 */
+.chip .nm { font-size: 12px; font-weight: 600; }
+.chip .zh { font-size: 11.5px; color: var(--tx-1); }
+.chip .wt { font-size: 10px; }
+
+/* 分类栏 / 工具栏按钮 */
+.cat-btn { font-size: 11.5px; height: 27px; }
+.tool { font-size: 11.5px; }
+.statusbar { font-size: 11px; }
+
+/* ---------- 二级分组条 ---------- */
+.subgroup-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 2px 10px 8px;
+  flex: 0 0 auto;
+  max-height: 68px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line);
+}
+.subgroup-bar[hidden] { display: none; }
+.subgroup-bar button {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line-2);
+  background: var(--panel-2);
+  color: var(--tx-1);
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.subgroup-bar button:hover { border-color: var(--acc); color: var(--tx); }
+.subgroup-bar button.on {
+  background: var(--acc-soft);
+  border-color: color-mix(in srgb, var(--acc) 45%, transparent);
+  color: var(--acc);
+}
+.subgroup-bar button b {
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 9.5px;
+  color: var(--tx-2);
+  margin-left: 4px;
+}
+.subgroup-bar button.on b { color: var(--acc); opacity: .8; }
+
+/* ---------- 预览空状态 ---------- */
+.pv-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  color: var(--tx-2);
+  font-size: 11.5px;
+  line-height: 1.8;
+  pointer-events: none;
+}
+.pv-empty .ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  color: var(--tx-2);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+.pv-empty .ico svg { width: 19px; height: 19px; }
+.pv-empty span { color: var(--tx-2); opacity: .75; font-size: 10.5px; }
+
+/* ---------- 状态栏 ---------- */
+.statusbar .st b { color: var(--tx-1); font-weight: 600; }
+
+/* 窄窗口时隐藏次要信息，避免状态栏挤压 */
+@media (max-width: 1320px) {
+  .statusbar .st.opt { display: none; }
+}
+
+/* ---------- 拖放导入遮罩 ---------- */
+#tfDropMask {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: none;
+  place-items: center;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(2px);
+}
+#tfDropMask.on { display: grid; }
+#tfDropMask .tf-drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 360px;
+  max-width: 460px;
+  padding: 26px 34px;
+  border-radius: 16px;
+  border: 1px dashed color-mix(in srgb, var(--acc) 58%, transparent);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+#tfDropMask .tf-drop-ico { width: 42px; height: 42px; color: var(--acc); margin-bottom: 2px; }
+#tfDropMask b { font-size: 14px; color: var(--tx); }
+#tfDropMask span { font-size: 11.5px; color: var(--tx-2); line-height: 1.7; }
+#tfDropMask span.dim { opacity: .72; }

@@ -1,0 +1,51 @@
+# ============================================================
+# TagForge — 仓库忽略规则
+# 目标：仓库只收源码与词库源数据，一切本机工具链、备份、
+#       发布产物、个人数据、临时验证产物都不入库。
+# ============================================================
+
+# ---- 本机工具链 / 备份 / 发布包（体积最大，务必忽略）----
+/.tools/
+/.bak/
+/dist/
+
+# ---- .NET 构建产物 ----
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+.vs/
+*.pdb
+
+# ---- 第三方 GPL-2.0 内嵌副本（仅作词库来源，未随仓库分发）----
+/weilin-comfyui-tools/
+
+# ---- 个人数据：本地生成历史，不入库 ----
+data/history.json
+
+# ---- 临时 / 验证 / 调试产物 ----
+*-verification/
+*-verify/
+*-shots/
+*.log
+*.tmp
+*.bak
+desktop/www/_probe.txt
+
+# ---- Node ----
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# ---- Python（第三方副本兜底）----
+__pycache__/
+*.py[cod]
+
+# ---- 系统文件 ----
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# ---- 运行期数据（exe 同级目录写出的 www / images / settings）----
+/settings.json
+/images/
