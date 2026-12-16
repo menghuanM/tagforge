@@ -602,6 +602,14 @@
     TF.wdInferBatch = (o = {}) => call('wd.inferBatch', { model: o.model, images: o.images }, 24 * 3600 * 1000);
     TF.wdCancelInfer = () => call('wd.cancelInfer', {}, 8000);
     TF.wdSetModel = (model) => call('wd.setModel', { model }, 8000);
+    // 推理设备档位（cpu / cuda）：切 cuda 时宿主检测 provider DLL 与 CUDA，不通过回 ok:false + issues
+    TF.wdSetDevice = (device) => call('wd.device', { device }, 30000);
+    // 模型预热开关：只有 '1' / true 时宿主才在启动后后台预加载
+    TF.wdSetPreload = (on) => call('wd.preload', { on: (on === true || on === '1') ? '1' : '0' }, 15000);
+    // 模型缓存开关：'1' = 反推后会话常驻内存；'0' = 反推完成后立即释放模型
+    TF.wdSetKeepModel = (on) => call('wd.keepModel', { on: (on === true || on === '1') ? '1' : '0' }, 15000);
+    // 只读探针：查询缓存开关与两个引擎是否仍持有会话（用于核验缓存行为）
+    TF.wdCacheState = () => call('wd.cacheState', {}, 15000);
     // tag 缓存：推理结果落独立文件（不写原图），按图片 id 读写
     TF.tagCacheAll = () => call('wd.cacheAll', {}, 60000);
     TF.tagCacheGet = (key) => call('wd.cacheGet', { key }, 15000);
@@ -610,6 +618,9 @@
     // desktop.js 在内联脚本之后加载：桥接就绪后重新初始化一次 WD 面板
     setTimeout(() => {
       try { if (typeof window.initWd === 'function') window.initWd(); } catch (e) { /* ignore */ }
+      try { if (typeof window.initWdDevice === 'function') window.initWdDevice(); } catch (e) { /* ignore */ }
+      try { if (typeof window.initWdPreload === 'function') window.initWdPreload(); } catch (e) { /* ignore */ }
+      try { if (typeof window.initWdKeepModel === 'function') window.initWdKeepModel(); } catch (e) { /* ignore */ }
     }, 0);
   }
 

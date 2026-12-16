@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
@@ -14,8 +15,12 @@ internal sealed class WdModelEntry
     public string Path { get; set; } = "";
     public string CsvPath { get; set; } = "";
     public long Size { get; set; }
-    public string Status { get; set; } = "incomplete"; // ok | nocsv | incomplete
+    public string Status { get; set; } = "incomplete"; // ok | nocsv | notag | incomplete
     public int Labels { get; set; }
+    /// <summary>推理引擎：wd（WD14/v3，csv 词表）| haruka（tags.json 词表）。</summary>
+    public string Engine { get; set; } = "wd";
+    /// <summary>模型所在目录（多目录合并扫描时用于定位）。</summary>
+    public string Dir { get; set; } = "";
 
     public Dictionary<string, object?> ToDict() => new()
     {
@@ -24,7 +29,9 @@ internal sealed class WdModelEntry
         ["csv"] = CsvPath,
         ["size"] = Size,
         ["status"] = Status,
-        ["labels"] = Labels
+        ["labels"] = Labels,
+        ["engine"] = Engine,
+        ["dir"] = Dir
     };
 }
 
@@ -54,6 +61,26 @@ internal sealed class WdTagger : IDisposable
     private int _size = 448;
     private string[] _names = Array.Empty<string>();
     private byte[] _cats = Array.Empty<byte>();
+
+    /// <summary>
+    /// 模型缓存开关（前端「缓存」按钮）。false（默认）= 每次推理结束后立即释放会话并回收内存；
+    /// true = 会话常驻内存，下次推理直接复用。
+    /// </summary>
+    public bool KeepLoaded { get; set; }
+
+    /// <summary>当前是否持有常驻会话（供宿主/探针核验缓存行为）。</summary>
+    public bool HasSession
+    {
+        get { lock (_gate) return _session != null; }
+    }
+
+    /// <summary>在已持有 _gate 的前提下卸载会话（调用方负责加锁）。</summary>
+    private void ReleaseSession()
+    {
+        try { _session?.Dispose(); } catch { /* ignore */ }
+        _session = null;
+        _sessionKey = "";
+    }
 
     /// <summary>加载/复用模型与词表。</summary>
     private void EnsureLoaded(string modelPath, string csvPath)
@@ -112,8 +139,12 @@ internal sealed class WdTagger : IDisposable
             var data = Preprocess(imagePath, _size);
             var tensor = new DenseTensor<float>(data, new[] { 1, _size, _size, 3 });
             var inputs = new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor(inputName, tensor) };
-            using var outputs = session.Run(inputs);
-            var scores = outputs.First().AsEnumerable<float>().ToArray();
+            float[] scores;
+            // 输出对象必须先于会话释放，缓存关闭时下面会 Dispose 会话
+            using (var outputs = session.Run(inputs))
+            {
+                scores = outputs.First().AsEnumerable<float>().ToArray();
+            }
 
             var result = new WdInferResult();
             var n = Math.Min(scores.Length, _names.Length);
@@ -134,6 +165,8 @@ internal sealed class WdTagger : IDisposable
             result.Tags.Sort((a, b) => b.s.CompareTo(a.s));
             if (result.Tags.Count > 900) result.Tags.RemoveRange(900, result.Tags.Count - 900);
             result.Ms = sw.ElapsedMilliseconds;
+            // 缓存关闭：本次推理结束后立刻释放会话，把模型占用的内存还给系统
+            if (!KeepLoaded) ReleaseSession();
             return result;
         }
     }
@@ -200,7 +233,7 @@ internal sealed class WdTagger : IDisposable
     {
         lock (_gate)
         {
-            _session?.Dispose();
+            try { _session?.Dispose(); } catch { /* ignore */ }
             _session = null;
             _sessionKey = "";
         }
@@ -212,6 +245,7 @@ internal static class WdModels
 {
     public static readonly (string Id, double SizeMb)[] Catalog =
     {
+        ("haruka-tagger-fp16-mobile", 386.4),
         ("wd-eva02-large-tagger-v3", 1268.0),
         ("wd-vit-large-tagger-v3", 1218.0),
         ("wd-swinv2-tagger-v3", 445.8),
@@ -224,47 +258,127 @@ internal static class WdModels
         ("wd-v1-4-moat-tagger-v2", 311.0)
     };
 
+    /// <summary>Haruka 的 HF 仓库（与 WD 的 SmilingWolf 仓库不同，词表也换成 tags.json）。</summary>
+    public const string HarukaRepo = "Smashinfries/haruka-tagger-onnx-mobile";
+
+    public static bool IsHaruka(string model) =>
+        model.Contains("haruka", StringComparison.OrdinalIgnoreCase);
+
     private static readonly string[] Mirrors =
     {
         "https://hf-mirror.com",
         "https://huggingface.co"
     };
 
-    public static List<WdModelEntry> Scan(string dir)
+    /// <summary>扫描单个目录（保留原有语义）。</summary>
+    public static List<WdModelEntry> Scan(string dir) => ScanMany(new[] { dir });
+
+    /// <summary>合并扫描多个目录：同名模型以先出现的目录为准，去重。</summary>
+    public static List<WdModelEntry> ScanMany(IEnumerable<string> dirs)
     {
         var list = new List<WdModelEntry>();
-        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return list;
-        IEnumerable<string> files;
-        try { files = Directory.EnumerateFiles(dir, "*.onnx", SearchOption.TopDirectoryOnly); }
-        catch { return list; }
-
-        foreach (var file in files)
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dir in dirs)
         {
-            var name = Path.GetFileNameWithoutExtension(file);
-            var entry = new WdModelEntry { Name = name, Path = file };
-            try
+            if (string.IsNullOrWhiteSpace(dir)) continue;
+            string full;
+            try { full = Path.GetFullPath(dir); } catch { continue; }
+            if (!Directory.Exists(full)) continue;
+
+            IEnumerable<string> files;
+            try { files = Directory.EnumerateFiles(full, "*.onnx", SearchOption.TopDirectoryOnly); }
+            catch { continue; }
+
+            foreach (var file in files)
             {
-                entry.Size = new FileInfo(file).Length;
-                var csv = Path.Combine(dir, name + ".csv");
-                if (!File.Exists(csv))
-                {
-                    entry.Status = "nocsv";
-                }
-                else
-                {
-                    entry.CsvPath = csv;
-                    entry.Labels = CountLabels(csv);
-                    entry.Status = entry.Size < 1_000_000 || entry.Labels < 100 ? "incomplete" : "ok";
-                }
+                var name = Path.GetFileNameWithoutExtension(file);
+                if (!seen.Add(name)) continue;
+                list.Add(BuildEntry(full, file, name));
             }
-            catch
-            {
-                entry.Status = "incomplete";
-            }
-            list.Add(entry);
         }
         list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
         return list;
+    }
+
+    private static WdModelEntry BuildEntry(string dir, string file, string name)
+    {
+        var entry = new WdModelEntry { Name = name, Path = file, Dir = dir, Engine = IsHaruka(name) ? "haruka" : "wd" };
+        try
+        {
+            var info = new FileInfo(file);
+            long bytes = info.Length;
+            // 符号链接 / 链接文件自身长度为 0，需解析到真实目标再取体积
+            if (bytes == 0 && info.LinkTarget != null)
+            {
+                try
+                {
+                    if (info.ResolveLinkTarget(true) is FileInfo real) bytes = real.Length;
+                }
+                catch { }
+            }
+            entry.Size = bytes;
+
+            var csv = Path.Combine(dir, name + ".csv");
+            if (File.Exists(csv))
+            {
+                entry.Engine = "wd";
+                entry.CsvPath = csv;
+                entry.Labels = CountLabels(csv);
+                entry.Status = entry.Size < 1_000_000 || entry.Labels < 100 ? "incomplete" : "ok";
+                return entry;
+            }
+
+            // Haruka（含用户改过名的变体）：词表是目录下共享的 tags.json
+            var tagsJson = Path.Combine(dir, "tags.json");
+            var ownJson = Path.Combine(dir, name + ".json");
+            var tablePath = File.Exists(tagsJson) ? tagsJson : (File.Exists(ownJson) ? ownJson : "");
+            if (entry.Engine == "haruka" || tablePath.Length > 0)
+            {
+                entry.Engine = "haruka";
+                if (tablePath.Length == 0)
+                {
+                    entry.Status = "notag";
+                    return entry;
+                }
+                entry.CsvPath = tablePath;
+                entry.Labels = CountTagsJson(tablePath);
+                entry.Status = entry.Size < 1_000_000 || entry.Labels < 100 ? "incomplete" : "ok";
+                return entry;
+            }
+
+            entry.Status = "nocsv";
+            return entry;
+        }
+        catch
+        {
+            entry.Status = "incomplete";
+            return entry;
+        }
+    }
+
+    private static readonly Dictionary<string, (long ticks, int count)> TagCountCache = new();
+
+    private static int CountTagsJson(string path)
+    {
+        try
+        {
+            var fi = new FileInfo(path);
+            var ticks = fi.LastWriteTimeUtc.Ticks;
+            lock (TagCountCache)
+            {
+                if (TagCountCache.TryGetValue(path, out var hit) && hit.ticks == ticks) return hit.count;
+            }
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(path));
+            var n = doc.RootElement.ValueKind == JsonValueKind.Object
+                ? doc.RootElement.EnumerateObject().Count()
+                : (doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement.GetArrayLength() : 0);
+            lock (TagCountCache) { TagCountCache[path] = (ticks, n); }
+            return n;
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     private static int CountLabels(string csv)
@@ -370,12 +484,23 @@ internal static class WdModels
     /// <summary>内置清单里某个模型的下载地址（镜像优先）。</summary>
     public static IEnumerable<(string Url, string Mirror)> Urls(string model, string fileName)
     {
+        var repo = IsHaruka(model) ? HarukaRepo : "SmilingWolf/" + model;
         foreach (var mirror in Mirrors)
-            yield return ($"{mirror}/SmilingWolf/{model}/resolve/main/{fileName}", mirror);
+            yield return ($"{mirror}/{repo}/resolve/main/{fileName}", mirror);
     }
 
-    public static string FileNameFor(string model, string part) => part == "csv" ? "selected_tags.csv" : "model.onnx";
-    public static string LocalNameFor(string model, string part) => part == "csv" ? model + ".csv" : model + ".onnx";
+    public static string FileNameFor(string model, string part)
+    {
+        if (IsHaruka(model)) return part == "csv" ? "tags.json" : model + ".onnx";
+        return part == "csv" ? "selected_tags.csv" : "model.onnx";
+    }
+
+    /// <summary>Haruka 的词表是目录级共享的 tags.json，因此本地名固定为 tags.json。</summary>
+    public static string LocalNameFor(string model, string part)
+    {
+        if (IsHaruka(model)) return part == "csv" ? "tags.json" : model + ".onnx";
+        return part == "csv" ? model + ".csv" : model + ".onnx";
+    }
 }
 
 /// <summary>模型下载器：镜像优先，失败回落 huggingface.co；支持进度回报与取消。</summary>

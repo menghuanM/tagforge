@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -17,9 +17,9 @@
     <AssemblyTitle>TagForge</AssemblyTitle>
     <Description>本地提示词标签编辑器</Description>
     <Company>TagForge</Company>
-    <Version>1.0.0</Version>
-    <FileVersion>1.0.0.0</FileVersion>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <Version>1.1.0</Version>
+    <FileVersion>1.1.0.0</FileVersion>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
     <Copyright>Copyright © 2026 TagForge</Copyright>
 
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -36,11 +36,32 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
-    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.20.1" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.20.1" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu.Windows" Version="1.20.1" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="www\**" />
   </ItemGroup>
+
+  <!-- ============================================================
+       GPU 执行提供器裁剪
+       onnxruntime_providers_cuda.dll 单文件约 642MB，默认不随包分发（发布目录从约 1274MB 降到约 632MB）。
+       需要 GPU 的用户自行从 NuGet（Microsoft.ML.OnnxRuntime.Gpu.Windows 1.20.1）取出该 DLL，
+       放到 exe 同级目录即可；反推页「CPU/GPU」设备切换会检测该文件与 CUDA 是否可用。
+       ============================================================ -->
+  <Target Name="DropCudaProviderFromBuild" AfterTargets="ResolveReferences">
+    <ItemGroup>
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+                               Condition="'%(Filename)%(Extension)' == 'onnxruntime_providers_cuda.dll'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="DropCudaProviderFromPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Filename)%(Extension)' == 'onnxruntime_providers_cuda.dll'" />
+    </ItemGroup>
+  </Target>
 
 </Project>

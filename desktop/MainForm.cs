@@ -28,11 +28,15 @@ public sealed class MainForm : Form
     private readonly string _imagesDir;
     private readonly string _settingsPath;
     private readonly WdTagger _wd = new();
+    private readonly HarukaTagger _haruka = new();
     private readonly WdDownloader _downloader = new();
     private string _modelDir = "";
     private string _wdModel = "";
     private CancellationTokenSource? _batchCts;
     private bool _ready;
+    private bool _preloadEnabled;
+    // 模型缓存开关（前端「缓存」按钮）：false=每次反推后释放会话；true=会话常驻内存
+    private bool _keepModel;
     private DateTime _bootT0;
     private System.Windows.Forms.Timer? _splashTimer;
     private bool _disposed;
@@ -51,6 +55,9 @@ public sealed class MainForm : Form
         Directory.CreateDirectory(_dataDir);
         Directory.CreateDirectory(_wwwDir);
         Directory.CreateDirectory(_imagesDir);
+
+        // HarukaTagger 的 provider 决策写进同一份 log.txt，便于确认走的是 GPU 还是 CPU
+        HarukaTagger.LogSink = Log;
 
         SuspendLayout();
         Text = "TagForge";
@@ -141,6 +148,7 @@ public sealed class MainForm : Form
         Log($"[boot] shown at {BootMs()}ms (process->shown {ProcessUptimeMs()}ms)");
         CenterSplash();
         await InitWebViewAsync();
+        StartHarukaPreload();
     }
 
     protected override void WndProc(ref Message m)
@@ -617,14 +625,126 @@ public sealed class MainForm : Form
                 case "wd.setModel":
                 {
                     var m0 = root.TryGetProperty("model", out var mz) ? mz.GetString() ?? "" : "";
-                    if (!string.IsNullOrWhiteSpace(m0))
+                    var unloaded = false;
+                    if (!string.IsNullOrWhiteSpace(m0) && !string.Equals(_wdModel, m0.Trim(), StringComparison.Ordinal))
                     {
+                        // 缓存开启（模型常驻）时切模型：先卸载旧模型的会话，避免新旧模型同时占内存
+                        if (_keepModel)
+                        {
+                            _wd.Dispose();
+                            _haruka.Dispose();
+                            unloaded = true;
+                            Log("[cache] 缓存开启，切换模型前已卸载旧模型会话：" + _wdModel);
+                        }
                         _wdModel = m0.Trim();
                         SaveSettings();
+                        // 预热同步开启时按预热语义立刻加载新模型；预热关闭则等下次点反推再加载
+                        if (unloaded && _preloadEnabled) StartHarukaPreload();
                     }
-                    Reply(id, true, new() { ["model"] = _wdModel });
+                    Reply(id, true, new()
+                    {
+                        ["model"] = _wdModel,
+                        ["keepModel"] = _keepModel,
+                        ["unloaded"] = unloaded,
+                        ["preload"] = _preloadEnabled
+                    });
                     break;
                 }
+
+                /* 推理设备切换：前端仅在切到 GPU 时请求，宿主做「provider DLL + CUDA」检测，
+                   不通过就把缺失项回给前端（前端弹窗 + 退回 CPU 档）。 */
+                case "wd.device":
+                {
+                    var dev = root.TryGetProperty("device", out var dv) ? dv.GetString() ?? "cpu" : "cpu";
+                    var wantGpu = string.Equals(dev, "cuda", StringComparison.OrdinalIgnoreCase)
+                                  || string.Equals(dev, "gpu", StringComparison.OrdinalIgnoreCase);
+
+                    if (!wantGpu)
+                    {
+                        HarukaTagger.SetDevice("cpu");
+                        _haruka.ResetSession();
+                        Reply(id, true, new() { ["device"] = "cpu", ["issues"] = new List<object>() });
+                        break;
+                    }
+
+                    var issues = HarukaTagger.CheckCudaEnvironment();
+                    if (issues.Count > 0)
+                    {
+                        // 检测不通过：宿主侧也保持 CPU，避免后续推理误用 GPU 档
+                        HarukaTagger.SetDevice("cpu");
+                        _haruka.ResetSession();
+                        Reply(id, false, new()
+                        {
+                            ["device"] = "cpu",
+                            ["issues"] = issues,
+                            ["error"] = string.Join("；", issues.Select(x => x.title))
+                        });
+                        break;
+                    }
+
+                    HarukaTagger.SetDevice("cuda");
+                    _haruka.ResetSession();
+                    Log("[haruka] 设备检测通过，已切到 GPU 档");
+                    if (_preloadEnabled) StartHarukaPreload();
+                    Reply(id, true, new() { ["device"] = "cuda", ["issues"] = new List<object>() });
+                    break;
+                }
+
+                /* 模型预热开关：只有前端记忆为「开启」时才在启动后跑一次后台预加载 */
+                case "wd.preload":
+                {
+                    var hasOn = root.TryGetProperty("on", out var onv);
+                    var on = hasOn && (onv.ValueKind == JsonValueKind.True
+                                       || (onv.ValueKind == JsonValueKind.String && onv.GetString() == "1")
+                                       || onv.ToString() == "1");
+                    _preloadEnabled = on;
+                    Log("[haruka] 模型预热：" + (on ? "开启" : "关闭"));
+                    if (on) StartHarukaPreload();
+                    Reply(id, true, new() { ["on"] = on });
+                    break;
+                }
+
+                /* 模型缓存开关：关闭（默认）=每次反推结束即释放推理会话；开启=会话常驻内存 */
+                case "wd.keepModel":
+                {
+                    var hasOn = root.TryGetProperty("on", out var onv);
+                    var on = hasOn && (onv.ValueKind == JsonValueKind.True
+                                       || (onv.ValueKind == JsonValueKind.String && onv.GetString() == "1")
+                                       || onv.ToString() == "1");
+                    _keepModel = on;
+                    _wd.KeepLoaded = on;
+                    _haruka.KeepLoaded = on;
+                    var released = false;
+                    if (!on)
+                    {
+                        // 关闭缓存即刻把已常驻的会话卸载掉，不必等下一次反推
+                        _wd.Dispose();
+                        _haruka.Dispose();
+                        released = true;
+                    }
+                    Log("[cache] 模型缓存：" + (on ? "开启（会话常驻）" : "关闭（反推后释放）"));
+                    Reply(id, true, new()
+                    {
+                        ["on"] = on,
+                        ["released"] = released,
+                        ["wdSession"] = _wd.HasSession,
+                        ["harukaSession"] = _haruka.HasSession
+                    });
+                    break;
+                }
+
+                /* 只读探针：核验缓存开关下会话是否真的常驻/已释放 */
+                case "wd.cacheState":
+                    Reply(id, true, new()
+                    {
+                        ["keepModel"] = _keepModel,
+                        ["preload"] = _preloadEnabled,
+                        ["model"] = _wdModel,
+                        ["wdSession"] = _wd.HasSession,
+                        ["harukaSession"] = _haruka.HasSession,
+                        ["provider"] = _haruka.Provider
+                    });
+                    break;
 
                 case "wd.infer":
                 {
@@ -647,7 +767,12 @@ public sealed class MainForm : Form
                                 }).ToList(),
                                 ["ms"] = ms,
                                 ["model"] = model,
-                                ["imgId"] = imgId
+                                ["imgId"] = imgId,
+                                ["provider"] = _haruka.Provider,
+                                // 缓存关闭时应为 false（会话已在推理结束后释放），开启时应为 true
+                                ["keepModel"] = _keepModel,
+                                ["wdSession"] = _wd.HasSession,
+                                ["harukaSession"] = _haruka.HasSession
                             });
                         }
                         else
@@ -1437,6 +1562,32 @@ public sealed class MainForm : Form
 
     private string _wdDetectNotice = "";
 
+    /// <summary>
+    /// 参与扫描的全部模型目录：始终包含 exe 同级的 .\models，再加上用户自定义目录（去重，.\\models 优先）。
+    /// 这样把模型丢进 exe 目录下的 models 就能被自动发现，不必再手动选目录。
+    /// </summary>
+    private List<string> AllModelDirs()
+    {
+        var dirs = new List<string>();
+        var exeModels = Path.Combine(AppContext.BaseDirectory, "models");
+        try { Directory.CreateDirectory(exeModels); } catch { /* ignore */ }
+        dirs.Add(exeModels);
+
+        try
+        {
+            var cur = ModelDir();
+            if (!string.IsNullOrWhiteSpace(cur) &&
+                !dirs.Contains(cur, StringComparer.OrdinalIgnoreCase))
+                dirs.Add(cur);
+        }
+        catch { /* ignore */ }
+
+        return dirs;
+    }
+
+    /// <summary>合并扫描 .\models 与自定义目录。</summary>
+    private List<WdModelEntry> ScanAllModels() => WdModels.ScanMany(AllModelDirs());
+
     /// <summary>记住用户选择的模型目录并持久化。</summary>
     private void SetModelDir(string dir)
     {
@@ -1456,8 +1607,9 @@ public sealed class MainForm : Form
     /// <summary>扫描结果 + 探测到的候选目录，作为前端面板数据。</summary>
     private Dictionary<string, object?> BuildScanPayload(bool notify)
     {
-        var dir = ModelDir();
-        var models = WdModels.Scan(dir);
+        var dirs = AllModelDirs();
+        var dir = dirs.Count > 0 ? dirs[dirs.Count - 1] : ModelDir();
+        var models = WdModels.ScanMany(dirs);
         var detected = WdModels.DetectComfyDirs();
 
         // 保留用户已选模型（即使未下载 / 不完整），避免扫描时被自动改成别的模型；
@@ -1479,6 +1631,7 @@ public sealed class MainForm : Form
         {
             ["ok"] = true,
             ["dir"] = dir,
+            ["dirs"] = dirs,
             ["defaultDir"] = Path.Combine(AppContext.BaseDirectory, "models"),
             ["exeDir"] = AppContext.BaseDirectory,
             ["models"] = models.Select(m => m.ToDict()).ToList(),
@@ -1494,7 +1647,33 @@ public sealed class MainForm : Form
         };
     }
 
-    /// <summary>同步执行一次推理（在后台线程调用）。</summary>
+    /// <summary>
+    /// 界面起来后在后台线程预热 Haruka 模型（建会话 + 首帧空推理），
+    /// 用户第一次点反推时不再等加载。失败静默忽略，不影响任何功能。
+    /// </summary>
+    private void StartHarukaPreload()
+    {
+        if (!_preloadEnabled) return;
+        var wanted = _wdModel;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var models = ScanAllModels();
+                var entry = models.FirstOrDefault(m => m.Name == wanted && m.Engine == "haruka" && m.Status == "ok")
+                            ?? models.FirstOrDefault(m => m.Engine == "haruka" && m.Status == "ok");
+                if (entry == null) return;
+
+                Log($"[haruka] 后台预加载开始：{entry.Name}");
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                _haruka.Preload(entry.Path, entry.CsvPath);
+                Log($"[haruka] 后台预加载结束（{_haruka.Provider}）：{sw.ElapsedMilliseconds} ms");
+            }
+            catch (Exception ex) { Log(ex); }
+        });
+    }
+
+    /// <summary>同步执行一次推理（在后台线程调用）。按模型类型分流：haruka 走 HarukaTagger，其余走 WD。</summary>
     private (bool ok, List<WdTag> res, long ms, string error) RunInfer(string url, string model)
     {
         try
@@ -1502,13 +1681,16 @@ public sealed class MainForm : Form
             var path = LocalPathOf(url);
             if (path == null || !File.Exists(path)) return (false, new(), 0, "图片文件不存在");
 
-            var entry = WdModels.Scan(ModelDir()).FirstOrDefault(m => m.Name == model);
+            var entry = ScanAllModels().FirstOrDefault(m => m.Name == model);
             if (entry == null) return (false, new(), 0, "模型目录里没有该模型：" + model + "（可在面板下载补齐）");
             if (entry.Status == "nocsv") return (false, new(), 0, "缺少同名词表：" + entry.Name + ".csv");
+            if (entry.Status == "notag") return (false, new(), 0, "Haruka 模型缺少词表 tags.json（可在面板补齐）");
             if (entry.Status != "ok") return (false, new(), 0, "模型文件不完整：" + entry.Name);
 
             _wdModel = entry.Name;
-            var r = _wd.Infer(entry.Path, entry.CsvPath, path);
+            var r = entry.Engine == "haruka"
+                ? _haruka.Infer(entry.Path, entry.CsvPath, path)
+                : _wd.Infer(entry.Path, entry.CsvPath, path);
             return (true, r.Tags, r.Ms, "");
         }
         catch (Exception ex)
@@ -1742,6 +1924,8 @@ public sealed class MainForm : Form
         {
             _disposed = true;
             try { _web.Dispose(); } catch { }
+            try { _wd.Dispose(); } catch { }
+            try { _haruka.Dispose(); } catch { }
         }
         base.Dispose(disposing);
     }

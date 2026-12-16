@@ -79,9 +79,9 @@ replaceOnce(
 replaceOnce('<span class="ver">0.9.2</span>', '<span class="ver">1.0.0</span>', 'version');
 
 // 3. broken checkmark in category chips
-replaceOnce(
-  '.cat-tag.on::before{content:///✓///;color:var(--acc);font-size:9px;line-height:1}',
-  '.cat-tag.on::before{content:"✓";color:var(--acc);font-size:9px;line-height:1}',
+replaceRegex(
+  /\.cat-tag\.on::before\{content:\/\/\/✓\/\/\/;color:var\(--acc\);font-size:[\d.]+px;line-height:1\}/,
+  '.cat-tag.on::before{content:"✓";color:var(--acc);font-size:10.5px;line-height:1}',
   'cat-tag checkmark'
 );
 
