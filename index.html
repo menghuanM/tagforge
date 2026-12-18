@@ -3351,6 +3351,15 @@ function initQueueZoom(){
     val.ondblclick = ()=>{ setQTile(Q_TILE_DFT); toast('预览图大小已复位'); };
   }
 }
+/* WD 页隐藏时 clientWidth 为 0，此时恢复保存宽度会被 clamp 压到最小值，先挂起，等页面可见再应用 */
+let qWApply = null, qWPending = 0;
+function restoreQueueWidth(){
+  if(!qWApply || !qWPending) return;
+  const view = $('#pageWD');
+  if(!view || view.clientWidth <= 0) return;
+  qWApply(qWPending, false);
+  qWPending = 0;
+}
 /* 拖动队列右边界的分隔条：调整图片队列与 WD 反推区的占比（双击复位） */
 function initQueueResizer(){
   const view = $('#pageWD');
@@ -3365,14 +3374,28 @@ function initQueueResizer(){
     view.style.setProperty('--q-w', v + 'px');
     if(save) writePref('tagforge.qWidth', String(v));
   };
+  qWApply = apply;
   const saved = parseInt(readPref('tagforge.qWidth','0'), 10);
-  if(saved > 0) apply(saved, false);
+  if(saved > 0){
+    if(view.clientWidth > 0) apply(saved, false);
+    else {
+      // 启动时默认停在别的页面，等 #pageWD 可见（切页或窗口展开）再恢复，避免被 clamp 成最小值又写回
+      qWPending = saved;
+      if(typeof ResizeObserver === 'function'){
+        const ro = new ResizeObserver(()=>{
+          if(view.clientWidth > 0){ ro.disconnect(); restoreQueueWidth(); qView.first = -1; qView.last = -1; paintQueueWindow(true); }
+        });
+        ro.observe(view);
+      }
+    }
+  }
   let drag = false, sx = 0, sw = 0;
   const stop = ()=>{
     if(!drag) return;
     drag = false;
     rz.classList.remove('on');
     document.body.classList.remove('q-resizing');
+    qWPending = 0;
     apply(pane.getBoundingClientRect().width, true);
     qView.first = -1; qView.last = -1;
     paintQueueWindow(true);
@@ -3389,6 +3412,7 @@ function initQueueResizer(){
   rz.addEventListener('pointerup', stop);
   rz.addEventListener('pointercancel', stop);
   rz.addEventListener('dblclick', ()=>{
+    qWPending = 0;
     view.style.removeProperty('--q-w');
     writePref('tagforge.qWidth','0');
     qView.first = -1; qView.last = -1;
@@ -7130,6 +7154,7 @@ function setPage(p){
   $('#pageTag').hidden = p!=='tag';
   $('#pageWD').hidden  = p!=='wd';
   if(p==='wd' && typeof syncWdModelStack==='function') syncWdModelStack();
+  if(p==='wd') restoreQueueWidth();
   const libPage = $('#pageLib');
   if(libPage) libPage.hidden = p!=='lib';
   $$('.rail [data-page]').forEach(b=>b.classList.toggle('on', b.dataset.page===p));
