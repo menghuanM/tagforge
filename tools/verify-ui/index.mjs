@@ -43,6 +43,12 @@ const SUITES = [
     needsBrowser: true,
   },
   {
+    key: 'translate',
+    file: 'verify-translate-fallback.mjs',
+    label: '免费翻译回退（额度用尽 / 自动切换 / 邮箱参数）',
+    needsBrowser: true,
+  },
+  {
     key: 'layout',
     file: 'verify-layout.mjs',
     label: '侧栏布局（参数卡底部空白 / 折叠态 / 三档视口）',

@@ -1641,10 +1641,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
           <option value="ai">AI 大模型接口（OpenAI 兼容）</option>
         </select></div>
         <div id="trFreeBox">
-          <div class="dlg-row"><span class="k"><b>免费服务商</b><small>逐条翻译，结果同样缓存到本地</small></span><select class="dlg-in" id="trFreeProvider">
+          <div class="dlg-row"><span class="k"><b>免费服务商</b><small>逐条翻译，结果同样缓存到本地；一个不可用会自动换另一个</small></span><select class="dlg-in" id="trFreeProvider">
             <option value="mymemory">MyMemory（免费无需密钥）</option>
             <option value="google">Google 翻译（免费）</option>
           </select></div>
+          <div class="dlg-row"><span class="k"><b>MyMemory 邮箱</b><small>可选；填写后每日额度从 5000 字符提升到 50000，邮箱只发给 MyMemory</small></span><input class="dlg-in" id="trFreeEmail" type="email" placeholder="name@example.com" spellcheck="false" autocomplete="off"></div>
         </div>
         <div id="trAiBox">
           <div class="dlg-row"><span class="k"><b>服务商</b></span><select class="dlg-in" id="trPreset"></select></div>
@@ -2155,13 +2156,16 @@ const TR_PRESETS = {
   ollama:      { label:'本地 Ollama',   base:'http://127.0.0.1:11434/v1',     model:'qwen2.5:7b' },
   custom:      { label:'自定义',        base:'',                              model:'' }
 };
-/* 免费机器翻译服务商（无需 API Key）。桌面端走宿主转发，浏览器直连兜底。 */
+/* 免费机器翻译服务商（无需 API Key）。桌面端走宿主转发，浏览器直连兜底。
+   单个引擎的免费额度/网络都可能临时不可用，翻译时按顺序自动回退到其它引擎。 */
 const FREE_TR = {
   mymemory: { label:'MyMemory（免费无需密钥）', base:'https://api.mymemory.translated.net/get', pair:'en|zh-CN' },
   google:   { label:'Google 翻译（免费）',       base:'https://translate.googleapis.com/translate_a/single', pair:'en|zh-CN' }
 };
+/* 免费接口单次请求的超时：额度用尽会立刻返回 429，网络不通时不能一直等。 */
+const FREE_TR_TIMEOUT = 12000;
 const trCfg = {
-  preset:'deepseek', engine:'ai', freeProvider:'mymemory',
+  preset:'deepseek', engine:'ai', freeProvider:'mymemory', freeEmail:'',
   enabled:true, base:TR_PRESETS.deepseek.base, key:'', model:TR_PRESETS.deepseek.model,
   onlyMissing:false, batch:20
 };
@@ -2404,12 +2408,37 @@ async function trRequest(tags){
   return parseTrContent(json && json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content);
 }
 /* 免费机器翻译：逐条翻译，桌面端走宿主转发（绕开 file:// CORS），浏览器直连兜底。
-   返回 [{tag,zh}]，和 trRequest 保持一致，translateTags 无需区分来源。 */
-async function trFreeOne(tag){
-  const provider = FREE_TR[trCfg.freeProvider] ? trCfg.freeProvider : 'mymemory';
+   返回 [{tag,zh}]，和 trRequest 保持一致，translateTags 无需区分来源。
+   provider 可显式指定；不传则用设置里的当前服务商。 */
+function freeProviderOrder(preferred){
+  const all = Object.keys(FREE_TR);
+  const first = FREE_TR[preferred] ? preferred : (FREE_TR[trCfg.freeProvider] ? trCfg.freeProvider : 'mymemory');
+  return [first, ...all.filter(p=>p!==first)];
+}
+function freeAbortSignal(){
+  try{
+    if(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(FREE_TR_TIMEOUT);
+  }catch(e){}
+  return undefined;
+}
+/* 免费接口的错误分类：额度用尽、超时、网络不通要能分别提示，不能把原始 JSON 直接丢给用户。 */
+function isFreeQuotaError(err){
+  const s = String((err && err.message) || err || '');
+  return /429|quota|free translations|used all available|next available|额度|上限/i.test(s);
+}
+function freeErrText(err){
+  const s = String((err && err.message) || err || '').trim();
+  if(isFreeQuotaError(s)) return '今日免费额度已用尽';
+  if(/timeout|timed out|超时|abort/i.test(s)) return '网络超时';
+  if(/fetch failed|network|ENOTFOUND|ECONN|无法连接/i.test(s)) return '网络不可用';
+  return s.replace(/\s+/g,' ').slice(0,80) || '未知错误';
+}
+async function trFreeOne(tag, provider){
+  provider = FREE_TR[provider] ? provider : 'mymemory';
   const p = FREE_TR[provider];
+  const email = provider === 'mymemory' ? String(trCfg.freeEmail || '').trim() : '';
   if(window.TF && TF.isDesktop && typeof TF.freeTranslate === 'function'){
-    const r = await TF.freeTranslate({ provider, q:tag, from:'en', to:'zh-CN' });
+    const r = await TF.freeTranslate({ provider, q:tag, from:'en', to:'zh-CN', email });
     if(!r || !r.ok) throw new Error((r && r.error) || '翻译接口没有返回内容');
     return r.zh || '';
   }
@@ -2417,9 +2446,11 @@ async function trFreeOne(tag){
   if(provider === 'google'){
     url = p.base + '?client=gtx&sl=en&tl=zh-CN&dt=t&q=' + encodeURIComponent(tag);
   } else {
-    url = p.base + '?q=' + encodeURIComponent(tag) + '&langpair=' + encodeURIComponent(p.pair);
+    url = p.base + '?q=' + encodeURIComponent(tag) + '&langpair=' + encodeURIComponent(p.pair)
+      + (email ? '&de=' + encodeURIComponent(email) : '');
   }
-  const res = await fetch(url);
+  const sig = freeAbortSignal();
+  const res = await fetch(url, sig ? { signal: sig } : undefined);
   if(!res.ok) throw new Error('HTTP '+res.status);
   const json = await res.json();
   let zh = '';
@@ -2428,21 +2459,59 @@ async function trFreeOne(tag){
     if(Array.isArray(seg)) zh = seg.map(x=>Array.isArray(x)?(x[0]||''):'').join('');
   } else {
     zh = json && json.responseData && json.responseData.translatedText || '';
+    if(!zh) zh = json && json.responseDetails && json.responseDetails.translatedText || '';
   }
-  return decodeEntities(String(zh||''));
+  zh = decodeEntities(String(zh||''));
+  /* MyMemory 额度用尽时仍可能回 200，把警告文案放进 translatedText；不能当译文用。 */
+  if(/MYMEMORY\s+WARNING|USED ALL AVAILABLE FREE TRANSLATIONS|NEXT AVAILABLE IN/i.test(zh))
+    throw new Error('HTTP 429 ' + zh.slice(0,120));
+  return zh;
 }
 function decodeEntities(s){
   return String(s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&apos;/g,"'");
 }
-async function trFreeRequest(tags){
+async function trFreeRequest(tags, provider){
   const rows = [];
   for(const tag of tags){
-    try{
-      const zh = await trFreeOne(tag);
-      if(zh && /[\u4e00-\u9fa5]/.test(zh)) rows.push({tag, zh:normalizeFreeZh(zh)});
-    }catch(err){
-      throw err;
+    const zh = await trFreeOne(tag, provider);
+    if(zh && /[\u4e00-\u9fa5]/.test(zh)) rows.push({tag, zh:normalizeFreeZh(zh)});
+  }
+  return rows;
+}
+/* 单条/小批量：按顺序尝试可用引擎，失败自动切换并记下当前服务商。
+   全部引擎都不可用时抛错（错误里带已尝试的引擎），调用方据此提示。 */
+async function trFreeAny(tags){
+  const dead = new Map();
+  let current = FREE_TR[trCfg.freeProvider] ? trCfg.freeProvider : 'mymemory';
+  let lastErr = null;
+  const rows = [];
+  for(const tag of tags){
+    let hit = null;
+    for(const p of freeProviderOrder(current)){
+      if(dead.has(p)) continue;
+      try{
+        const got = await trFreeRequest([tag], p);
+        if(got.length){
+          hit = got[0];
+          if(p !== current){
+            current = p;
+            trCfg.freeProvider = p;
+            saveTranslate();
+            const sel = document.querySelector('#trFreeProvider');
+            if(sel) sel.value = p;
+            toast(`已自动切换到 ${FREE_TR[p].label}`);
+          }
+          break;
+        }
+        // 这个引擎没给出中文（可能是专有名词）：继续试下一个引擎
+      }catch(err){
+        lastErr = err;
+        dead.set(p, err);
+      }
     }
+    if(hit) rows.push(hit);
+    else if(lastErr && !freeProviderOrder(current).some(p=>!dead.has(p)))
+      throw new Error([...dead.keys()].map(k=>FREE_TR[k].label).join('、') + '：' + freeErrText(lastErr));
   }
   return rows;
 }
@@ -2468,19 +2537,50 @@ async function translateTags(names, opts){
   list.length = 0; list.push(...pending);
   if(!trReady(true)) return 0;
   if(trIsFree()){
-    let done = 0;
+    /* 免费引擎按顺序回退：MyMemory 额度用尽 / 网络不通时自动换下一个，
+       本轮确认不可用的引擎记在 dead 里，不会每个标签都重试。 */
+    const dead = new Map();
+    let current = FREE_TR[trCfg.freeProvider] ? trCfg.freeProvider : 'mymemory';
+    let done = 0, switched = false, lastErr = null;
     for(let i=0; i<list.length; i+=1){
       if(list.length > 1) toast(`免费翻译中… ${i+1}/${list.length}`);
-      try{
-        const rows = await trFreeRequest([list[i]]);
-        rows.forEach(r=>{ applyAiZh(r.tag, r.zh, force); done++; });
+      let hit = null;
+      for(const p of freeProviderOrder(current)){
+        if(dead.has(p)) continue;
+        try{
+          const rows = await trFreeRequest([list[i]], p);
+          if(rows.length){
+            hit = rows[0];
+            if(p !== current){
+              current = p;
+              trCfg.freeProvider = p;
+              saveTranslate();
+              const sel = $('#trFreeProvider');
+              if(sel) sel.value = p;
+              switched = true;
+            }
+            break;
+          }
+        }catch(err){
+          lastErr = err;
+          dead.set(p, err);
+        }
+      }
+      if(hit){
+        applyAiZh(hit.tag, hit.zh, force);
+        done++;
         saveTranslate();
         renderGroups(); renderCands();
-      }catch(err){
-        toast('免费翻译失败：'+(err && err.message || err), 'warn');
+        continue;
+      }
+      if(lastErr && !freeProviderOrder(current).some(p=>!dead.has(p))){
+        const tried = [...dead.keys()].map(p=>FREE_TR[p].label).join('、');
+        toast(`免费翻译失败（${tried}）：${freeErrText(lastErr)}。可在「设置 → 翻译」改用其他引擎或 AI 接口`, 'warn');
         break;
       }
     }
+    if(switched) toast(`已自动切换到 ${FREE_TR[current].label}`);
+    if(!done && !lastErr) toast('这些标签没有取到中文译文，已保持英文','warn');
     return done;
   }
   const batch = Math.max(1, Math.min(60, +trCfg.batch||20));
@@ -2550,6 +2650,8 @@ function syncTrForm(root){
   q('#trPreset').value = TR_PRESETS[trCfg.preset] ? trCfg.preset : 'custom';
   q('#trEngine').value = trIsFree() ? 'free' : 'ai';
   q('#trFreeProvider').value = FREE_TR[trCfg.freeProvider] ? trCfg.freeProvider : 'mymemory';
+  const mailEl = q('#trFreeEmail');
+  if(mailEl) mailEl.value = trCfg.freeEmail || '';
   q('#trBase').value = trCfg.base || '';
   q('#trKey').value = trCfg.key || '';
   q('#trModel').value = trCfg.model || '';
@@ -2587,6 +2689,8 @@ function trReadForm(root){
   const q = sel=>trForm(sel, root);
   trCfg.engine = q('#trEngine').value === 'free' ? 'free' : 'ai';
   trCfg.freeProvider = q('#trFreeProvider').value;
+  const mailEl = q('#trFreeEmail');
+  if(mailEl) trCfg.freeEmail = String(mailEl.value || '').trim();
   trCfg.preset = q('#trPreset').value;
   trCfg.base = q('#trBase').value.trim();
   trCfg.key = q('#trKey').value.trim();
@@ -2614,12 +2718,12 @@ function bindTrForm(root){
     const meta = q('#trMeta');
     meta.textContent = '测试中…';
     try{
-      const rows = trIsFree() ? await trFreeRequest(['extremely detailed','watery eyes']) : await trRequest(['extremely detailed','watery eyes']);
+      const rows = trIsFree() ? await trFreeAny(['extremely detailed','watery eyes']) : await trRequest(['extremely detailed','watery eyes']);
       meta.textContent = rows.length ? `可用 · ${rows.map(r=>r.zh).join(' / ')}` : '返回无法解析';
       toast(rows.length ? '接口可用' : '接口返回格式不对', rows.length ? undefined : 'warn');
     }catch(err){
       meta.textContent = '失败';
-      toast('测试失败：'+(err && err.message || err), 'warn');
+      toast('测试失败：'+(trIsFree() ? freeErrText(err) : (err && err.message || err)), 'warn');
     }
   };
   q('#trCacheClear').onclick = ()=>{
@@ -6294,7 +6398,7 @@ function openLibEditDlg(ctx){
     const oldLabel = trBtn.textContent;
     trBtn.disabled = true; trBtn.textContent = '翻译中…';
     try{
-      const rows = trIsFree() ? await trFreeRequest([raw]) : await trRequest([raw]);
+      const rows = trIsFree() ? await trFreeAny([raw]) : await trRequest([raw]);
       const hit = (rows || []).find(r=>r && r.zh);
       if(hit){
         zhInput.value = hit.zh;
@@ -6304,7 +6408,7 @@ function openLibEditDlg(ctx){
         toast('没取到译名，可换个引擎或手动填写','warn');
       }
     }catch(err){
-      toast('翻译失败：'+((err && err.message) || err), 'warn');
+      toast('翻译失败：'+(trIsFree() ? freeErrText(err) : ((err && err.message) || err)), 'warn');
     }finally{
       trBtn.disabled = false; trBtn.textContent = oldLabel;
     }

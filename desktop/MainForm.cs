@@ -469,9 +469,10 @@ public sealed class MainForm : Form
 
                 case "ai.freeTranslate":
                 {
-                    var provider = root.TryGetProperty("provider", out var p) ? p.GetString() ?? "" : "mymemory";
+                    var provider = root.TryGetProperty("provider", out var p) ? p.GetString() ?? "mymemory" : "mymemory";
                     var q = root.TryGetProperty("q", out var qq) ? qq.GetString() ?? "" : "";
-                    var (ok, zh, error) = await CallFreeTranslateAsync(provider, q);
+                    var email = root.TryGetProperty("email", out var em) ? em.GetString() ?? "" : "";
+                    var (ok, zh, error) = await CallFreeTranslateAsync(provider, q, email);
                     Reply(id, ok, new() { ["zh"] = zh, ["error"] = error });
                     break;
                 }
@@ -1037,7 +1038,7 @@ public sealed class MainForm : Form
     }
 
     /// <summary>免费机器翻译：MyMemory / Google，均无需密钥。译文只用于本地缓存。</summary>
-    private static async Task<(bool ok, string zh, string error)> CallFreeTranslateAsync(string provider, string q)
+    private static async Task<(bool ok, string zh, string error)> CallFreeTranslateAsync(string provider, string q, string email)
     {
         if (string.IsNullOrWhiteSpace(q)) return (false, "", "没有待翻译内容");
         try
@@ -1052,13 +1053,21 @@ public sealed class MainForm : Form
             {
                 url = "https://api.mymemory.translated.net/get?q=" + Uri.EscapeDataString(q)
                     + "&langpair=" + Uri.EscapeDataString("en|zh-CN");
+                // 填入邮箱可把 MyMemory 每日免费额度从 5000 字符提升到 50000，邮箱只发给 MyMemory
+                var mail = (email ?? "").Trim();
+                if (mail.Contains('@')) url += "&de=" + Uri.EscapeDataString(mail);
             }
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             req.Headers.UserAgent.ParseAdd("Mozilla/5.0 TagForge/1.0");
-            using var res = await Http.SendAsync(req);
-            var body = await res.Content.ReadAsStringAsync();
+            // 免费接口单独限时：额度用尽会立刻 429，网络不通时也要尽快回退到另一个引擎
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var res = await Http.SendAsync(req, cts.Token);
+            var body = await res.Content.ReadAsStringAsync(cts.Token);
             if (!res.IsSuccessStatusCode)
+            {
+                if ((int)res.StatusCode == 429) return (false, "", "HTTP 429 今日免费额度已用尽");
                 return (false, "", $"HTTP {(int)res.StatusCode} {Clip(body, 160)}");
+            }
             using var doc = JsonDocument.Parse(body);
             var zh = "";
             if (string.Equals(provider, "google", StringComparison.OrdinalIgnoreCase))
@@ -1074,11 +1083,22 @@ public sealed class MainForm : Form
             }
             else
             {
-                var data = doc.RootElement.GetProperty("responseData");
-                zh = data.GetProperty("translatedText").GetString() ?? "";
+                // MyMemory 额度用尽时也可能回 200，但 responseData / translatedText 可能缺失
+                if (doc.RootElement.TryGetProperty("responseData", out var data)
+                    && data.TryGetProperty("translatedText", out var textEl))
+                    zh = textEl.GetString() ?? "";
             }
             zh = System.Net.WebUtility.HtmlDecode(zh ?? "");
+            // MyMemory 额度用尽时可能仍回 200，把警告文案放进 translatedText，不能当作译文缓存
+            if (zh.Contains("MYMEMORY WARNING", StringComparison.OrdinalIgnoreCase)
+                || zh.Contains("USED ALL AVAILABLE FREE TRANSLATIONS", StringComparison.OrdinalIgnoreCase)
+                || zh.Contains("NEXT AVAILABLE IN", StringComparison.OrdinalIgnoreCase))
+                return (false, "", "HTTP 429 今日免费额度已用尽：" + Clip(zh, 120));
             return (true, zh ?? "", "");
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, "", "请求超时（15 秒）");
         }
         catch (Exception ex)
         {

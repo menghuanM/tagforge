@@ -180,6 +180,7 @@ node tools/verify-ui/index.mjs --only layout  # 侧栏布局（60 项断言，�
 node tools/verify-ui/index.mjs --only fixes   # 六项前端修复（62 项断言），约 70 秒
 node tools/verify-ui/index.mjs --only desktop # 桌面生成页清空译名（8 项断言），约 25 秒
 node tools/verify-ui/index.mjs --only zh      # 中文显示回归（43 项断言），约 32 秒
+node tools/verify-ui/index.mjs --only translate # 免费翻译回退（额度用尽 / 自动切换 / 邮箱参数），约 10 秒
 ```
 
 分层规则（2026-12-18 定，起因：「改一下 UI 却要等六分钟」）：
@@ -187,7 +188,7 @@ node tools/verify-ui/index.mjs --only zh      # 中文显示回归（43 项断�
 | 改动类型 | 跑什么 | 耗时量级 |
 | --- | --- | --- |
 | 只动 CSS / 布局常量 | `check-project.mjs` + `--only layout` | 秒级 + 20 秒 |
-| 动翻译 / 清空译名逻辑 | `check-project.mjs` + `--only zh,desktop` | 1 分钟 |
+| 动翻译 / 清空译名逻辑 | `check-project.mjs` + `--only zh,translate,desktop` | 1 分半 |
 | 动拖动 / 排序 / 队列 / 历史 / 采样器 | `--only fixes` | 70 秒 |
 | 跨模块、提交前、发版前 | 全量 | 2.5 分钟 |
 
@@ -214,3 +215,5 @@ node tools/verify-ui/index.mjs --only zh      # 中文显示回归（43 项断�
 - [ ] 需要交付桌面版时运行过 `tools\build.bat`
 - [ ] 没有把 `.tools`、`desktop/bin` 的旧产物当成源码
 - [ ] 仓库根没有新增非白名单文件，没有遗留临时脚本、截图、日志（`check-project.mjs` 会 WARN）
+
+> AI生成

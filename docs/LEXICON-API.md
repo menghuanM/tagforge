@@ -122,7 +122,7 @@ cloth,服饰,serafuku,水手服
 | `tagforge.danbooru` | 导入后的完整词表（含译名），存在时优先于内置表 |
 | `tagforge.danbooru.meta` | 最近一次导入的时间与统计 |
 | `tagforge.cats` | 分类栏的增删改动 |
-| `tagforge.translate` | `{cfg, cache}`，在线翻译配置与译名缓存（`ours` 的来源之一） |
+| `tagforge.translate` | `{cfg, cache}`，在线翻译配置与译名缓存（`ours` 的来源之一）。`cfg.freeEmail` 是可选的 MyMemory 邮箱，仅用于提升其每日免费额度（请求时作为 `de` 参数发给 MyMemory），不影响其它引擎 |
 | `tagforge.customZh` | `{tag: zh}`，用户在「全部分类」或词库管理里手动改/补的中文译名，独立持久化 |
 | `tagforge.zhClear` | `["tag", ...]`，用户在词库管理里把译名留空保存过的标签；导出时会省略其 `zh`，不会再被内置词库、AI 缓存或分词兜底显示出来。此决定不随词表 JSON 导出，迁移到新机器需在清空后继续使用同一浏览器资料，或重新清空 |
 
@@ -166,3 +166,5 @@ cloth,服饰,serafuku,水手服
 - `hot` 用帖子数或任意单调的排序值
 
 也可以直接输出标准格式，带上 `format` / `v` / `createdAt`，便于人读和版本对照。
+
+> AI生成

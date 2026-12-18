@@ -12,7 +12,7 @@
 - 标签分类浏览、搜索、自动补全、中文译名（含分词组合兜底）
 - 提示词解析 / 规范化 / 去重 / 排序，支持权重与 BREAK 等语法
 - 词库导入导出：`taglib` / `danbooru` / `combo` 三种 JSON 与 CSV 格式互转，见 [`docs/LEXICON-API.md`](docs/LEXICON-API.md)
-- 在线翻译（可选，API Key 仅保存在浏览器 `localStorage`，不上传任何服务器）
+- 在线翻译（可选）：免费机翻 MyMemory / Google 自动回退，或兼容 OpenAI 的 AI 接口；API Key 仅保存在浏览器 `localStorage`，不上传任何服务器
 - 桌面版：图片库管理、EXIF 元数据读写、WD14 Tagger 反推打标
 
 ## 目录结构
@@ -142,3 +142,5 @@ Web 版全部存在浏览器 `localStorage`（`tagforge.danbooru`、`tagforge.ca
 ## 许可
 
 本仓库暂未附带 `LICENSE` 文件。开源前请按你的分发方式补齐（若沿用上游词库数据，需选择 GPL-2.0 兼容许可），并同步更新本节。
+
+> AI生成
