@@ -5187,11 +5187,7 @@ const TAG_CATS = [
   {key:'cam',      label:'镜头',     kind:'warm', tags:['from_above','from_below','from_side','from_behind','dutch_angle','fisheye','wide_angle','pov','profile','three-quarter_view','looking_back','eye_focus']},
   {key:'hanfu',    label:'汉服',     kind:'warm', tags:['hanfu','chinese_clothes','qipao','hairpin','long_sleeves','wide_sleeves','sash','embroidery','ancient_chinese_clothes','hair_bun']},
   {key:'magic',    label:'魔法系',   kind:'warm', tags:['magic','staff','spell','glowing','magic_circle','runes','fantasy','witch_hat','cloak','floating','particles','aura']},
-  {key:'light',    label:'视角和光', kind:'warm', tags:['backlight','rim_light','soft_light','sunlight','moonlight','neon_lights','golden_hour','dramatic_lighting','god_rays','silhouette','light_rays','hard_shadow']},
-  {key:'rating',   label:'NSFW',     kind:'olive', tags:['safe','sensitive','questionable','explicit','swimsuit','bikini','bare_shoulders','cleavage','navel']},
-  {key:'negative', label:'负面',     kind:'red',   tags:['worst quality','low quality','bad anatomy','bad hands','extra digits','watermark','signature','text','blurry','jpeg artifacts','bad proportions','missing fingers']},
-  {key:'lora',     label:'Lora',     kind:'magenta', tags:['<lora:style_v2:0.8>','<lora:film_grain:0.35>','<lora:anime_lineart:1>','<lora:char_miku:0.9>']},
-  {key:'quality',  label:'起手',     kind:'blue',  tags:['masterpiece','best quality','very aesthetic','highres','absurdres','newest']}
+  {key:'light',    label:'视角和光', kind:'warm', tags:['backlight','rim_light','soft_light','sunlight','moonlight','neon_lights','golden_hour','dramatic_lighting','god_rays','silhouette','light_rays','hard_shadow']}
 ];
 TAG_CATS.forEach(c=>{ c.tags=[...new Set(c.tags.map(normalizeLibraryEntry))]; });
 
