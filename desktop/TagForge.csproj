@@ -21,9 +21,9 @@
     <AssemblyTitle>TagForge</AssemblyTitle>
     <Description>本地提示词标签编辑器</Description>
     <Company>dreampen</Company>
-    <Version>1.1.0</Version>
-    <FileVersion>1.1.0.0</FileVersion>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <Version>1.1.1</Version>
+    <FileVersion>1.1.1.0</FileVersion>
+    <AssemblyVersion>1.1.1.0</AssemblyVersion>
     <Copyright>Copyright © 2026 TagForge</Copyright>
 
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

@@ -11,7 +11,7 @@
 
   const TF = window.TF = {
     isDesktop,
-    version: '1.0.0',
+    version: '1.1.1',
     dataDir: '',
     importImages: null,
     exportPrompt: null,
