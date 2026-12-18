@@ -128,53 +128,67 @@ internal sealed class WdTagger : IDisposable
 
     public WdInferResult Infer(string modelPath, string csvPath, string imagePath)
     {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
         lock (_gate)
         {
-            EnsureLoaded(modelPath, csvPath);
-
-            var session = _session!;
-            var inputName = session.InputMetadata.Keys.First();
-
-            var data = Preprocess(imagePath, _size);
-            var tensor = new DenseTensor<float>(data, new[] { 1, _size, _size, 3 });
-            var inputs = new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor(inputName, tensor) };
-            float[] scores;
-            // 输出对象必须先于会话释放，缓存关闭时下面会 Dispose 会话
-            using (var outputs = session.Run(inputs))
+            try
             {
-                scores = outputs.First().AsEnumerable<float>().ToArray();
+                return InferCore(modelPath, csvPath, imagePath);
             }
-
-            var result = new WdInferResult();
-            var n = Math.Min(scores.Length, _names.Length);
-            for (var i = 0; i < n; i++)
+            finally
             {
-                var cat = _cats[i];
-                // 0=general, 4=character, 9=rating（分级标签不参与反推）
-                if (cat != 0 && cat != 4) continue;
-                var score = scores[i];
-                if (score < 0.02f) continue;
-                result.Tags.Add(new WdTag
-                {
-                    n = EscapeTag(_names[i]),
-                    s = Math.Round(score, 4),
-                    cat = cat == 4 ? "character" : "general"
-                });
+                // 缓存关闭：无论是推理成功、预处理/推理抛异常还是提前返回，都必须把会话卸载。
+                // 否则一次失败（例如图片解码失败）就会把模型留在内存里再也不释放。
+                if (!KeepLoaded) ReleaseSession();
             }
-            result.Tags.Sort((a, b) => b.s.CompareTo(a.s));
-            if (result.Tags.Count > 900) result.Tags.RemoveRange(900, result.Tags.Count - 900);
-            result.Ms = sw.ElapsedMilliseconds;
-            // 缓存关闭：本次推理结束后立刻释放会话，把模型占用的内存还给系统
-            if (!KeepLoaded) ReleaseSession();
-            return result;
         }
+    }
+
+    /// <summary>在已持有 _gate 的前提下执行一次反推；会话释放由 <see cref="Infer"/> 统一负责。</summary>
+    private WdInferResult InferCore(string modelPath, string csvPath, string imagePath)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        EnsureLoaded(modelPath, csvPath);
+
+        var session = _session!;
+        var inputName = session.InputMetadata.Keys.First();
+
+        var data = Preprocess(imagePath, _size);
+        var tensor = new DenseTensor<float>(data, new[] { 1, _size, _size, 3 });
+        var inputs = new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor(inputName, tensor) };
+        float[] scores;
+        // 输出对象必须先于会话释放，缓存关闭时外层会 Dispose 会话
+        using (var outputs = session.Run(inputs))
+        {
+            scores = outputs.First().AsEnumerable<float>().ToArray();
+        }
+
+        var result = new WdInferResult();
+        var n = Math.Min(scores.Length, _names.Length);
+        for (var i = 0; i < n; i++)
+        {
+            var cat = _cats[i];
+            // 0=general, 4=character, 9=rating（分级标签不参与反推）
+            if (cat != 0 && cat != 4) continue;
+            var score = scores[i];
+            if (score < 0.02f) continue;
+            result.Tags.Add(new WdTag
+            {
+                n = EscapeTag(_names[i]),
+                s = Math.Round(score, 4),
+                cat = cat == 4 ? "character" : "general"
+            });
+        }
+        result.Tags.Sort((a, b) => b.s.CompareTo(a.s));
+        if (result.Tags.Count > 900) result.Tags.RemoveRange(900, result.Tags.Count - 900);
+        result.Ms = sw.ElapsedMilliseconds;
+        return result;
     }
 
     /// <summary>与 ComfyUI 一致：等比缩放 + 白底居中 padding；24bpp 内存序天然是 BGR。</summary>
     private static float[] Preprocess(string path, int size)
     {
-        using var src = Image.FromFile(path);
+        // 统一走 ImageDecode：GDI+ 解不了 WebP，这里必须能回落系统 WIC，否则 WebP 图会在第一步失败
+        using var src = ImageDecode.Load(path);
         var ratio = (double)size / Math.Max(src.Width, src.Height);
         var w = Math.Max(1, (int)(src.Width * ratio));
         var h = Math.Max(1, (int)(src.Height * ratio));

@@ -19,6 +19,7 @@
 
 ```
 tagforge/
+├─ AGENTS.md                 维护指南 / AI 阅读入口（改代码前先读）
 ├─ index.html                单文件 Web 版（内联全部 CSS/JS，前端源码主体）
 ├─ data/                     词库源数据（构建输入）
 │  ├─ taglib.json            分类 + 二级分组 + 标签 + 中文
@@ -34,17 +35,26 @@ tagforge/
 │     ├─ desktop.js          桌面版逻辑（宿主桥接、拖放、图片库）
 │     ├─ index.html          由 tools/patch-html.mjs 生成（勿手改）
 │     └─ tagdata.js          由 tools/build-tagdata.mjs 生成（勿手改）
-├─ tools/                    构建与辅助脚本
-│  ├─ build.bat              一键构建桌面版
+├─ tools/                    构建、自检、检索与验证入口
+│  ├─ build.bat              一键构建桌面版（CRLF，勿改换行）
+│  ├─ check-project.mjs      一分钟只读自检：语法 / 生成物同步 / 目录约定
+│  ├─ grep.mjs               源码检索（默认排除生成物与产物）
+│  ├─ source-map.mjs         生成 docs/SOURCE-MAP.md 索引
 │  ├─ patch-html.mjs         根 index.html → desktop/www/index.html
 │  ├─ build-tagdata.mjs      data/*.json → desktop/www/tagdata.js
 │  ├─ fetch-danbooru.mjs     Danbooru 公开 API 抓取模板
 │  ├─ make-icon.mjs          生成 ico
+│  ├─ verify-ui/             浏览器交互回归（cdp.mjs + 四个套件）
 │  └─ shot/                  截图小工具（C#）
-└─ docs/LEXICON-API.md       词库数据接口与导入导出规范
+├─ docs/
+│  ├─ SOURCE-MAP.md          index.html 的函数 / 常量 / DOM id 行号索引（生成）
+│  └─ LEXICON-API.md         词库数据接口与导入导出规范
+└─ .tools/                   本机工具链：dotnet SDK、NuGet 缓存、离线包（不入库）
 ```
 
 ## 构建
+
+开发前先读 [`AGENTS.md`](AGENTS.md)：它记录了根页面 / 生成物的边界、译名清空状态的唯一来源，以及容易重复返工的区域。
 
 ### Web 版
 
@@ -61,10 +71,26 @@ tools\build.bat
 `build.bat` 做两件事：
 
 1. 调用 `node tools/patch-html.mjs`，把根 `index.html` 打上桌面版补丁（注入 `desktop.css`、`desktop.js`、`tagdata.js` 引用，以及若干桌面专属分支），输出 `desktop/www/index.html`；
-2. 在 `desktop/` 下执行 `dotnet publish -c Release`，产物位于
+2. 用本地 NuGet 缓存还原依赖，再执行 `dotnet publish -c Release`，产物位于
    `desktop\bin\Release\net8.0-windows\win-x64\TagForge.exe`。
 
 脚本默认使用仓库内 `.tools\dotnet\dotnet.exe`（本地便携 SDK）与 `.tools\nuget`（本地包缓存），可用环境变量 `TAGFORGE_NODE` 指定 Node 路径。若你没有 `.tools` 目录，把 `build.bat` 里的 `SDK` / `NUGET_PACKAGES` 改成本机 `dotnet` 与默认缓存路径即可。
+
+只改前端时，不必每次启动浏览器。先跑快速自检：
+
+```bat
+node tools\check-project.mjs
+```
+
+它会检查根页面、桌面生成页、`desktop.js`、`tagdata.js` 和词库 JSON 的语法，并在临时目录重新生成桌面页，逐字节确认 `desktop/www/index.html` 没有忘记更新；同时检查 `tools/*.mjs` 与 `build.bat` 换行、`docs/SOURCE-MAP.md` 是否过期、仓库根有没有混进临时产物。
+
+定位代码时用统一的检索入口，它默认跳过生成物和构建产物：
+
+```bat
+node tools\grep.mjs setCustomZh
+node tools\grep.mjs genSampler --ctx 2
+node tools\grep.mjs <关键词> --files
+```
 
 ### 重新生成词库
 

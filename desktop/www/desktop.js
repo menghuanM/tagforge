@@ -293,6 +293,8 @@
   }
 
   window.saveImages = saveImages;
+  // 词库管理 / 队列删除等操作在根页面里立即落盘，不能只等 beforeunload。
+  window.saveEditors = saveEditors;
 
   /* ---------------- 图片导入 ---------------- */
   /** 把宿主返回的图片元数据并入队列；有新增就跳到 WD 反推页并选中第一张。 */
@@ -1015,13 +1017,16 @@
   });
 
   /* ---------------- 模态框 ---------------- */
-  function showModal(html) {
+  function showModal(html, cls, onClose) {
     const mask = document.createElement('div');
     mask.className = 'tf-mask';
-    mask.innerHTML = `<div class="tf-modal">${html}</div>`;
+    mask.innerHTML = `<div class="tf-modal${cls ? ' ' + cls : ''}">${html}</div>`;
     document.body.appendChild(mask);
 
     const close = () => {
+      // 先跑清理钩子再摘 mask：内联的翻译表单就在 mask 子树里，
+      // 顺序反了会连节点一起被移除（表现为关闭设置后翻译表单丢失）。
+      if (typeof onClose === 'function') { try { onClose(); } catch (err) { console.error(err); } }
       mask.remove();
       document.removeEventListener('keydown', onKey);
     };
@@ -1062,61 +1067,174 @@
     `);
   }
 
+  /* ---------------- 翻译表单永久内联 ----------------
+     翻译设置没有独立弹窗：表单模板在根 index.html 的 #trPanelTpl 里（唯一一份），
+     每次打开设置时克隆进「翻译」分区，控件 id / trCfg 读写 / bindTrForm / saveTranslate /
+     applyTrEngineUI 都还是同一套，不再有搬来搬去的二级窗口。 */
+  function trFormHtml() {
+    const tpl = document.getElementById('trPanelTpl');
+    return tpl ? tpl.innerHTML : '';
+  }
+
+  /* 设置分区表：新增一个设置分区只需往这里加一项
+     { key, label, icon?, aliases?, render(), bind() }，
+     侧栏入口与右侧内容容器都会自动生成：
+       - key     ：分区标识，同时写进 [data-pane]，也用于外部指定初始分区
+       - aliases ：可选，外部用旧参数/别名打开设置时命中的别名
+       - render(): 返回该分区的行内容（字符串）；返回空内容的分区既不出入口也不出容器，
+                   因此不会渲染出空白分类页
+       - bind()  ：该分区内控件的绑定，参数为 (paneEl, maskEl)
+     分区顺序 = 数组顺序。 */
+  const SETTINGS_SECTIONS = [
+    {
+      key: 'general',
+      label: '通常',
+      icon: 'sliders',
+      aliases: ['appearance', 'theme', 'cache', 'dir', 'keys', 'shortcut'],
+      render: () => {
+        const dark = document.documentElement.dataset.theme !== 'light';
+        return `
+          <div class="tf-rows">
+            <div class="tf-row">
+              <span class="lab">外观</span>
+              <span class="tf-seg" id="setTheme">
+                <button type="button" data-theme="dark" class="${dark ? 'on' : ''}">深色</button>
+                <button type="button" data-theme="light" class="${dark ? '' : 'on'}">浅色</button>
+              </span>
+            </div>
+            <div class="tf-row"><span class="lab">数据目录</span><span class="val">${esc(TF.dataDir || '—')}</span></div>
+            <button type="button" class="btn sm ghost tf-indent-btn" id="setOpenDir">打开数据目录</button>
+            <div class="tf-row"><span class="lab">图片缓存</span><span class="val">${IMAGES.length} 张</span></div>
+          </div>
+          <div class="tf-sep tf-sep-block"></div>
+          <div class="tf-group">快捷键</div>
+          <div class="tf-keys">
+            <div class="r"><kbd>Ctrl</kbd><kbd>V</kbd><span class="grow"></span><span>画布粘贴并解析</span></div>
+            <div class="r"><kbd>Ctrl</kbd><kbd>Enter</kbd><span class="grow"></span><span>复制提示词</span></div>
+            <div class="r"><kbd>Ctrl</kbd><kbd>O</kbd><span class="grow"></span><span>导入图片</span></div>
+            <div class="r"><kbd>Ctrl</kbd><kbd>Z</kbd><span class="grow"></span><span>撤销</span></div>
+            <div class="r"><kbd>Del</kbd><span class="grow"></span><span>删除选中标签</span></div>
+          </div>`;
+      },
+      bind: (pane) => {
+        pane.querySelectorAll('#setTheme button').forEach((b) => {
+          b.addEventListener('click', () => {
+            const want = b.dataset.theme;
+            if ((document.documentElement.dataset.theme === 'light') !== (want === 'light')) {
+              document.getElementById('themeBtn')?.click();
+            }
+            pane.querySelectorAll('#setTheme button').forEach((x) => x.classList.toggle('on', x === b));
+          });
+        });
+
+        pane.querySelector('#setOpenDir')?.addEventListener('click', () => post({ cmd: 'shell.openData' }));
+      }
+    },
+    {
+      key: 'translate',
+      label: '翻译',
+      icon: 'globe',
+      aliases: ['tr', 'ai', 'online'],
+      /* 「翻译」分区：直接渲染模板克隆出来的唯一一份表单，不再搬节点、不再跳二级窗口 */
+      render: () => `<div class="tf-tr-host">${trFormHtml()}</div>`,
+      bind: (pane) => {
+        if (typeof bindTrForm === 'function') bindTrForm(pane);
+        if (typeof syncTrForm === 'function') syncTrForm(pane);
+        if (typeof paintIcons === 'function') paintIcons(pane);
+      }
+    }
+  ];
+
+  function resolveSettingsTab(tab, sections) {
+    const fallback = sections.length ? sections[0].key : null;
+    if (!tab) return fallback;
+    const t = String(tab);
+    const hit = sections.find((s) => s.key === t || (Array.isArray(s.aliases) && s.aliases.includes(t)));
+    return hit ? hit.key : fallback;
+  }
+
   function showSettings(tab) {
-    const dark = document.documentElement.dataset.theme !== 'light';
+    // 只有 render() 有内容的分区才会进入渲染列表（空分类不出现入口）
+    const sections = SETTINGS_SECTIONS
+      .map((s) => ({ ...s, body: typeof s.render === 'function' ? String(s.render() || '') : '' }))
+      .filter((s) => s.body.trim());
+    if (!sections.length) return;
+
+    const active = resolveSettingsTab(tab, sections);
+
+    // 设置已经开着时再次调用（例如翻译未配置时从根源码跳过来）：直接切分区，
+    // 不再叠第二层设置弹窗，否则会出现两层遮罩抢同一个翻译分区。
+    if (document.querySelector('.tf-mask .tf-set')) {
+      if (typeof window.__tfSetTab === 'function') window.__tfSetTab(active);
+      return;
+    }
+
     const mask = showModal(`
       <div class="m-head">
         <b>设置</b>
         <span class="grow"></span>
         <button class="icon-btn" data-close title="关闭">${icon('close')}</button>
       </div>
-      <div class="m-body">
-        <div class="tf-rows">
-          <div class="tf-row">
-            <span class="lab">外观</span>
-            <span class="tf-seg" id="setTheme">
-              <button data-theme="dark" class="${dark ? 'on' : ''}">深色</button>
-              <button data-theme="light" class="${dark ? '' : 'on'}">浅色</button>
-            </span>
-          </div>
-          <div class="tf-row"><span class="lab">数据目录</span><span class="val">${esc(TF.dataDir || '—')}</span></div>
-          <div class="tf-row"><span class="lab">图片缓存</span><span class="val">${IMAGES.length} 张</span></div>
-          <div class="tf-row"><span class="lab">在线翻译</span><button class="btn sm ghost" id="setTranslate">打开翻译设置</button></div>
-        </div>
-        <div class="tf-sep" style="margin:14px 0"></div>
-        <div class="tf-keys">
-          <div class="r"><kbd>Ctrl</kbd><kbd>V</kbd><span class="grow"></span><span>画布粘贴并解析</span></div>
-          <div class="r"><kbd>Ctrl</kbd><kbd>Enter</kbd><span class="grow"></span><span>复制提示词</span></div>
-          <div class="r"><kbd>Ctrl</kbd><kbd>O</kbd><span class="grow"></span><span>导入图片</span></div>
-          <div class="r"><kbd>Ctrl</kbd><kbd>Z</kbd><span class="grow"></span><span>撤销</span></div>
-          <div class="r"><kbd>Del</kbd><span class="grow"></span><span>删除选中标签</span></div>
+      <div class="tf-set">
+        <nav class="tf-set-nav" id="setNav" role="tablist" aria-orientation="vertical" aria-label="设置分类">
+          ${sections.map((s) => `
+          <button type="button" role="tab" class="tf-set-tab${s.key === active ? ' on' : ''}" data-pane="${s.key}"
+            aria-selected="${s.key === active}" tabindex="${s.key === active ? '0' : '-1'}">
+            ${s.icon ? `<span class="i">${icon(s.icon)}</span>` : ''}<span class="t">${esc(s.label)}</span>
+          </button>`).join('')}
+        </nav>
+        <div class="tf-set-body" id="setBody">
+          ${sections.map((s) => `
+          <section class="tf-pane${s.key === active ? ' on' : ''}" data-pane="${s.key}" role="tabpanel" aria-label="${esc(s.label)}">
+            ${s.body}
+          </section>`).join('')}
         </div>
       </div>
       <div class="m-foot">
-        <button class="btn sm ghost" id="setOpenDir">打开数据目录</button>
         <span class="grow"></span>
         <button class="btn sm" data-close>完成</button>
       </div>
-    `);
+    `, 'tf-set-modal', () => {
+      // 关闭设置：撤掉给外部用的切页钩子（表单随 mask 一起销毁，没有需要归还的节点）
+      window.__tfSetTab = null;
+    });
 
-    mask.querySelectorAll('#setTheme button').forEach((b) => {
-      b.addEventListener('click', () => {
-        const want = b.dataset.theme;
-        if ((document.documentElement.dataset.theme === 'light') !== (want === 'light')) {
-          document.getElementById('themeBtn')?.click();
-        }
-        mask.querySelectorAll('#setTheme button').forEach((x) => x.classList.toggle('on', x === b));
+    const tabs = [...mask.querySelectorAll('.tf-set-tab')];
+    const panes = [...mask.querySelectorAll('.tf-pane')];
+
+    const select = (key, focus) => {
+      tabs.forEach((b) => {
+        const on = b.dataset.pane === key;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', String(on));
+        b.tabIndex = on ? 0 : -1;
+        if (on && focus) b.focus();
+      });
+      panes.forEach((p) => p.classList.toggle('on', p.dataset.pane === key));
+    };
+
+    // 供外部重复调用 showSettings('translate') 切分区（设置已开着时不再叠第二层 mask）
+    window.__tfSetTab = (key) => select(key, false);
+
+    tabs.forEach((b, i) => {
+      b.addEventListener('click', () => select(b.dataset.pane, false));
+      // 方向键在分类之间移动；导航里只有按钮，不会和输入框抢键
+      b.addEventListener('keydown', (e) => {
+        const k = e.key;
+        if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Home' && k !== 'End') return;
+        e.preventDefault();
+        const n = tabs.length;
+        const next = k === 'Home' ? 0
+          : k === 'End' ? n - 1
+            : (i + (k === 'ArrowDown' ? 1 : n - 1) + n) % n;
+        select(tabs[next].dataset.pane, true);
       });
     });
 
-    mask.querySelector('#setOpenDir')?.addEventListener('click', () => post({ cmd: 'shell.openData' }));
-    // 翻译设置挪进来，避免设置按钮既弹通用设置又弹翻译设置两个窗口
-    mask.querySelector('#setTranslate')?.addEventListener('click', () => {
-      // 注意：showModal 内部的 close 是本函数作用域的私有闭包，这里调不到（会落到 window.close）。
-      // 必须走设置弹窗自己的关闭按钮，才会真正移除 .tf-mask（z-index 300）并解绑 Esc 监听，
-      // 否则翻译设置（z-index 60）会被设置弹窗整块盖住，表现为「点了没反应 / 入口没了」。
-      mask.querySelector('.m-head [data-close]')?.click();
-      if (typeof openTrDlg === 'function') openTrDlg(false);
+    // 各分区自己的控件绑定：容器常驻，切换只改显隐，因此绑定只做一次
+    sections.forEach((s) => {
+      const pane = panes.find((p) => p.dataset.pane === s.key);
+      if (pane && typeof s.bind === 'function') s.bind(pane, mask);
     });
   }
 
@@ -1131,9 +1249,8 @@
     const title = b.title || '';
     if (title === '标签库') b.addEventListener('click', () => openMgPop());
     else if (title === '批处理') b.addEventListener('click', () => toast('批处理：一次导入多张图片并批量整理（即将上线）', 'warn'));
-    // 设置按钮在原型里已经绑了 onclick（打开翻译设置）。
-    // 这里必须用 onclick= 覆盖，而不是 addEventListener 追加，
-    // 否则点一次会同时弹出「翻译设置」和「设置」两个窗口。
+    // 设置按钮的 onclick 现在由根源码绑到 openTranslateSettings（唯一入口），
+    // 这里必须用 onclick= 覆盖成设置弹窗，而不是 addEventListener 追加，否则点一次会连开两个窗口。
     else if (title === '设置') b.onclick = () => showSettings();
   });
 

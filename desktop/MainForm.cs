@@ -40,6 +40,11 @@ public sealed class MainForm : Form
     private DateTime _bootT0;
     private System.Windows.Forms.Timer? _splashTimer;
     private bool _disposed;
+    // 启动加速：环境创建与资源解包在构造函数里先跑，OnShown 时直接取结果
+    private Task<CoreWebView2Environment>? _envTask;
+    private Task? _assetsTask;
+    // 只在首次启动后预热模型；后续 reload 不重复触发
+    private bool _bootPreloadDone;
 
     public MainForm()
     {
@@ -98,6 +103,29 @@ public sealed class MainForm : Form
 
         LoadSettings();
         ResumeLayout(false);
+
+        // 启动加速：WebView2 环境创建（约 100ms）与 www 资源解包（约 60ms）互不依赖，
+        // 且都不需要窗口句柄，直接在构造函数里并发开跑。等 OnShown 里真正初始化控件时
+        // 这两件事已经完成，不再串行占用「窗口出现 → 页面出画」这段用户实际等待的时间。
+        _assetsTask = Task.Run(ExtractAssets);
+        _envTask = CreateWebViewEnvironmentAsync();
+    }
+
+    /// <summary>创建 WebView2 环境（浏览器进程在这一步拉起，是首屏链路里最靠前的一段耗时）。</summary>
+    private Task<CoreWebView2Environment> CreateWebViewEnvironmentAsync()
+    {
+        var options = new CoreWebView2EnvironmentOptions
+        {
+            Language = "zh-CN",
+            AdditionalBrowserArguments = "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required"
+                + (int.TryParse(Environment.GetEnvironmentVariable("TAGFORGE_DEBUG_PORT"), out var dbgPort) && dbgPort > 0
+                    ? $" --remote-debugging-port={dbgPort} --remote-allow-origins=*" : "")
+        };
+
+        return CoreWebView2Environment.CreateAsync(
+            null,
+            Path.Combine(_dataDir, "WebView2"),
+            options);
     }
 
     private void BuildSplash()
@@ -148,7 +176,27 @@ public sealed class MainForm : Form
         Log($"[boot] shown at {BootMs()}ms (process->shown {ProcessUptimeMs()}ms)");
         CenterSplash();
         await InitWebViewAsync();
-        StartHarukaPreload();
+        // 模型预热改到首帧之后（见 StartBootPreload）：ONNX 建会话要抢 CPU 和磁盘，
+        // 放在页面出画前会和渲染进程抢资源，反而把 page painted 推后。
+    }
+
+    /// <summary>
+    /// 首帧出画后再预热模型：先让渲染进程把页面画出来，隔一小段再占用 CPU，
+    /// 避免「明明能 1 秒出画，却因为模型加载被拖到 3 秒」。
+    /// </summary>
+    private void StartBootPreload()
+    {
+        if (_bootPreloadDone) return;
+        _bootPreloadDone = true;
+        var timer = new System.Windows.Forms.Timer { Interval = 400 };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            timer.Dispose();
+            if (_disposed) return;
+            StartHarukaPreload();
+        };
+        timer.Start();
     }
 
     protected override void WndProc(ref Message m)
@@ -199,21 +247,14 @@ public sealed class MainForm : Form
         StartSplashTicker();
         try
         {
-            await Task.Run(() => ExtractAssets());
+            // 这两件事在构造函数里就已经开始，正常情况到这里已接近完成
+            if (_assetsTask != null) await _assetsTask;
+            else await Task.Run(ExtractAssets);
             Log($"[boot] assets ready at {BootMs()}ms");
 
-            var options = new CoreWebView2EnvironmentOptions
-            {
-                Language = "zh-CN",
-                AdditionalBrowserArguments = "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required"
-                    + (int.TryParse(Environment.GetEnvironmentVariable("TAGFORGE_DEBUG_PORT"), out var dbgPort) && dbgPort > 0
-                        ? $" --remote-debugging-port={dbgPort} --remote-allow-origins=*" : "")
-            };
-
-            var env = await CoreWebView2Environment.CreateAsync(
-                null,
-                Path.Combine(_dataDir, "WebView2"),
-                options);
+            var env = _envTask != null
+                ? await _envTask
+                : await CreateWebViewEnvironmentAsync();
             Log($"[boot] env ready at {BootMs()}ms");
 
             await _web.EnsureCoreWebView2Async(env);
@@ -299,6 +340,7 @@ public sealed class MainForm : Form
         Log($"[boot] page painted at {BootMs()}ms");
         StopSplashTicker();
         _splash.Visible = false;
+        StartBootPreload();
         PostWinState();
         Post(new Dictionary<string, object?>
         {
@@ -1418,7 +1460,8 @@ public sealed class MainForm : Form
         if (File.Exists(thumbPath)) return thumbPath;
         try
         {
-            using var bmp = Image.FromFile(imagePath);
+            // 走 ImageDecode：GDI+ 解不了 WebP，缩略图也要能落到 WIC 才不至于整页回退原图
+            using var bmp = ImageDecode.Load(imagePath);
             int maxDim = 512;
             double ratio = Math.Min(1.0, Math.Min((double)maxDim / bmp.Width, (double)maxDim / bmp.Height));
             int w = Math.Max(1, (int)(bmp.Width * ratio));

@@ -441,59 +441,73 @@ internal sealed class HarukaTagger : IDisposable
 
     public WdInferResult Infer(string modelPath, string tagsJsonPath, string imagePath)
     {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
         lock (_gate)
         {
-            EnsureLoaded(modelPath, tagsJsonPath);
-
-            var session = _session!;
-            var inputName = session.InputMetadata.Keys.First();
-
-            var (rgb, w, h) = Preprocess(imagePath);
-            var tensor = new DenseTensor<byte>(rgb, new[] { 1, h, w, 3 });
-            var inputs = new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor(inputName, tensor) };
-            float[] scores;
-            // 会话与输出对象的释放顺序必须先于会话卸载：缓存关闭时下面会 Dispose 会话
-            using (var outputs = session.Run(inputs))
+            try
             {
-                scores = outputs.First().AsEnumerable<float>().ToArray();
+                return InferCore(modelPath, tagsJsonPath, imagePath);
             }
-
-            // 词表与模型必须配套：条目数等于输出维度，否则说明 tags.json 放错了
-            if (_names.Length != scores.Length)
-                throw new InvalidOperationException(
-                    $"词表条目数 {_names.Length} 与模型输出维度 {scores.Length} 不一致，请确认 tags.json 与该模型配套");
-
-            var result = new WdInferResult();
-            var n = Math.Min(scores.Length, _names.Length);
-            for (var i = 0; i < n; i++)
+            finally
             {
-                var name = _names[i];
-                if (string.IsNullOrEmpty(name)) continue;
-                var cat = _cats[i];
-                var thr = CatThreshold.TryGetValue(cat, out var t) ? t : 0.5;
-                var score = scores[i];
-                if (score < thr) continue;
-                result.Tags.Add(new WdTag
-                {
-                    n = EscapeTag(name),
-                    s = Math.Round(score, 4),
-                    cat = CatName(cat)
-                });
+                // 缓存关闭：推理成功、预处理/推理抛异常或提前返回都必须卸载会话，
+                // 否则一次失败（例如图片解码失败）就会把模型留在内存里再也不释放。
+                if (!KeepLoaded) ReleaseSession();
             }
-            result.Tags.Sort((a, b) => b.s.CompareTo(a.s));
-            if (result.Tags.Count > 1200) result.Tags.RemoveRange(1200, result.Tags.Count - 1200);
-            result.Ms = sw.ElapsedMilliseconds;
-            // 缓存关闭：本次推理结束后立刻释放会话，把模型占用的内存还给系统
-            if (!KeepLoaded) ReleaseSession();
-            return result;
         }
+    }
+
+    /// <summary>在已持有 _gate 的前提下执行一次反推；会话释放由 <see cref="Infer"/> 统一负责。</summary>
+    private WdInferResult InferCore(string modelPath, string tagsJsonPath, string imagePath)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        EnsureLoaded(modelPath, tagsJsonPath);
+
+        var session = _session!;
+        var inputName = session.InputMetadata.Keys.First();
+
+        var (rgb, w, h) = Preprocess(imagePath);
+        var tensor = new DenseTensor<byte>(rgb, new[] { 1, h, w, 3 });
+        var inputs = new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor(inputName, tensor) };
+        float[] scores;
+        // 会话与输出对象的释放顺序必须先于会话卸载：缓存关闭时外层会 Dispose 会话
+        using (var outputs = session.Run(inputs))
+        {
+            scores = outputs.First().AsEnumerable<float>().ToArray();
+        }
+
+        // 词表与模型必须配套：条目数等于输出维度，否则说明 tags.json 放错了
+        if (_names.Length != scores.Length)
+            throw new InvalidOperationException(
+                $"词表条目数 {_names.Length} 与模型输出维度 {scores.Length} 不一致，请确认 tags.json 与该模型配套");
+
+        var result = new WdInferResult();
+        var n = Math.Min(scores.Length, _names.Length);
+        for (var i = 0; i < n; i++)
+        {
+            var name = _names[i];
+            if (string.IsNullOrEmpty(name)) continue;
+            var cat = _cats[i];
+            var thr = CatThreshold.TryGetValue(cat, out var t) ? t : 0.5;
+            var score = scores[i];
+            if (score < thr) continue;
+            result.Tags.Add(new WdTag
+            {
+                n = EscapeTag(name),
+                s = Math.Round(score, 4),
+                cat = CatName(cat)
+            });
+        }
+        result.Tags.Sort((a, b) => b.s.CompareTo(a.s));
+        if (result.Tags.Count > 1200) result.Tags.RemoveRange(1200, result.Tags.Count - 1200);
+        result.Ms = sw.ElapsedMilliseconds;
+        return result;
     }
 
     /// <summary>解码 → alpha 白合成 → RGB 字节（NHWC 用）。</summary>
     private static (byte[] rgb, int w, int h) Preprocess(string path)
     {
-        using var src = new Bitmap(path);
+        // 统一走 ImageDecode：GDI+ 解不了 WebP，这里必须能回落系统 WIC，否则 WebP 图会在第一步失败
+        using var src = ImageDecode.Load(path);
         var w = src.Width;
         var h = src.Height;
         if (w <= 0 || h <= 0) throw new InvalidOperationException("图片尺寸无效：" + path);

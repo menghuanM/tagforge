@@ -14,7 +14,7 @@ html, body { overscroll-behavior: none; overflow: hidden; }
 .view-tag.side-collapsed { grid-template-columns: minmax(0, 1fr) 22px; }
 
 /* 图片页：三栏一起收缩，编辑区优先保留最小宽度 */
-.view-wd { grid-template-columns: clamp(176px, 18vw, 236px) minmax(280px, 1fr) clamp(248px, 26vw, 372px); }
+.view-wd { grid-template-columns: clamp(176px, var(--q-w, 236px), 44vw) minmax(280px, 1fr) clamp(248px, 26vw, 372px); }
 
 /* 词库管理整页：三栏一起收缩，标签网格优先保留空间 */
 .view-lib { grid-template-columns: clamp(168px, 15vw, 214px) minmax(320px, 1fr) clamp(236px, 20vw, 300px); }
@@ -29,7 +29,7 @@ html, body { overscroll-behavior: none; overflow: hidden; }
 
 @media (max-width: 980px) {
   .view-tag { grid-template-columns: minmax(0, 1fr) 210px; }
-  .view-wd { grid-template-columns: 168px minmax(260px, 1fr) 232px; }
+  .view-wd { grid-template-columns: clamp(150px, var(--q-w, 168px), 40vw) minmax(260px, 1fr) 232px; }
   .view-lib { grid-template-columns: 156px minmax(280px, 1fr) 208px; }
   .lib-side { display: none; }
   .tip-card { display: none; }
@@ -40,7 +40,7 @@ html, body { overscroll-behavior: none; overflow: hidden; }
   .view-tag { grid-template-columns: minmax(0, 1fr) 22px; }
   .view-tag .tag-side > section { display: none; }
   .view-tag .side-toggle { display: grid !important; left: 1px; }
-  .view-wd { grid-template-columns: 150px minmax(240px, 1fr) 210px; }
+  .view-wd { grid-template-columns: clamp(136px, var(--q-w, 150px), 40vw) minmax(240px, 1fr) 210px; }
   .view-lib { grid-template-columns: 136px minmax(240px, 1fr); }
   .menubar button:nth-child(n+5) { display: none; }
 }
@@ -262,6 +262,92 @@ body.tf-max .tf-rz { display: none; }
 .tf-seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--panel-2); }
 .tf-seg button { height: 24px; padding: 0 10px; border-radius: 6px; font-size: 11px; color: var(--tx-2); font-weight: 600; }
 .tf-seg button.on { background: var(--raised-2); color: var(--tx); }
+
+/* ---------- 设置：左侧分类导航 + 右侧内容区 ---------- */
+.tf-modal.tf-set-modal { width: 620px; }
+.tf-set {
+  display: flex;
+  align-items: stretch;
+  /* 固定高度：既保证切换分类时弹窗不跳动，也给右栏一个确定高度让它自己滚动。
+     高度按最高的「翻译」分区（内联的完整翻译表单）取值。 */
+  height: min(78vh, 640px);
+  min-height: 340px;
+}
+.tf-set-nav {
+  flex: 0 0 130px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px;
+  border-right: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.tf-set-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tx-2);
+  text-align: left;
+}
+.tf-set-tab .i { width: 14px; height: 14px; display: grid; place-items: center; flex: 0 0 auto; opacity: .8; }
+.tf-set-tab .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-set-tab:hover { background: var(--raised-2); color: var(--tx-1); }
+.tf-set-tab.on { background: var(--panel); color: var(--tx); box-shadow: inset 0 0 0 1px var(--line-2); }
+.tf-set-tab.on .i { opacity: 1; color: var(--acc); }
+.tf-set-tab.on::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--acc);
+}
+.tf-set-tab:focus-visible { outline: 1px solid var(--acc); outline-offset: 1px; }
+.tf-set-body { flex: 1 1 auto; min-width: 0; padding: 14px 16px 16px; overflow: auto; }
+.tf-pane { display: none; }
+.tf-pane.on { display: block; }
+.tf-set .tf-sep-block { margin: 14px 0 12px; }
+.tf-group {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .4px;
+  color: var(--tx-2);
+  margin: 0 0 8px;
+}
+.tf-indent-btn { margin: 6px 0 2px 86px; }
+.tf-note { margin: 0 0 10px; font-size: 10.5px; line-height: 1.6; color: var(--tx-2); }
+
+/* 设置「翻译」分区：翻译表单永久内联在这里（模板 #trPanelTpl），去掉弹窗外壳让它融进内容区 */
+.tf-tr-host { min-width: 0; }
+.tf-tr-host .dialog {
+  width: auto;
+  max-height: none;
+  display: block;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.tf-tr-host .dlg-body { padding: 0; overflow: visible; }
+.tf-tr-host .dlg-sec:last-child { margin-bottom: 0; }
+.tf-tr-host .dlg-foot {
+  margin-top: 10px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  align-items: center;
+}
+/* 测试连接后的状态（可用 / 失败 / 已停用）就显示在这排底栏里 */
+.tf-tr-host .tr-meta { font-size: 11px; color: var(--tx-2); font-family: var(--mono); }
 
 /* ============================================================
    1080P 可读性：原原型正文 10~11px 在 1080P 上偏细偏暗

@@ -1,9 +1,11 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
-const src = path.join(root, 'index.html');
-const out = path.join(root, 'desktop', 'www', 'index.html');
+// 默认生成正式桌面页面；允许显式传入源/目标，供 diff 检查或在临时目录试跑，
+// 避免自检过程改动工作区里的生成文件。
+const src = path.resolve(process.argv[2] || path.join(root, 'index.html'));
+const out = path.resolve(process.argv[3] || path.join(root, 'desktop', 'www', 'index.html'));
 
 let html = fs.readFileSync(src, 'utf8');
 /* 统一成 LF 再打补丁：下面的 needle 全部是按 '\n' 写的，

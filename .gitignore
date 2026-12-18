@@ -23,6 +23,9 @@
 # ---- 个人数据：本地生成历史，不入库 ----
 data/history.json
 
+# ---- 会话复盘素材（导入的外部 zip，不入库）----
+/dsh-session-*.zip
+
 # ---- 临时 / 验证 / 调试产物 ----
 *-verification/
 *-verify/

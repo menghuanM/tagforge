@@ -61,6 +61,11 @@ body{
 ::-webkit-scrollbar-thumb:hover{background:var(--tx-2);background-clip:padding-box}
 button{font-family:inherit;font-size:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 input,select{font-family:inherit;font-size:inherit;color:inherit}
+/* 原生下拉弹层由系统绘制：不声明 color-scheme 时深色主题下会展开成浅底浅字（采样器/调度器选框发白） */
+select{color-scheme:dark}
+[data-theme="light"] select{color-scheme:light}
+select option{background:var(--panel-2);color:var(--tx-1)}
+select option:checked{background:var(--raised-2);color:var(--tx)}
 svg{display:block}
 
 /* ============================================================ Shell */
@@ -154,7 +159,7 @@ svg{display:block}
 .rail .spacer{flex:1}
 
 /* queue */
-.queue{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
+.queue{position:relative;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
 .q-head{padding:12px 12px 0}
 .q-title{display:flex;align-items:center;gap:7px;margin-bottom:9px}
 .q-title b{font-size:12.5px;letter-spacing:.3px}
@@ -170,7 +175,18 @@ svg{display:block}
 .search svg{width:13px;height:13px;color:var(--tx-2)}
 .search input{flex:1;background:none;border:0;outline:none;font-size:12px;min-width:0}
 .search input::placeholder{color:var(--tx-2)}
-.q-list{flex:1;overflow-y:auto;padding:0 10px 10px;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start}
+.q-list{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 10px 10px;display:block;position:relative}
+/* 队列用虚拟滚动：只挂视口附近的缩略图，几千张图也不卡 */
+.q-vlist{position:relative;width:100%}
+.q-vlist>.thumb{position:absolute;left:0;top:0;margin:0;contain:layout style}
+.q-vlist>.thumb>.art{aspect-ratio:auto;height:100%}
+/* 桌面端空队列提示（desktop.css 里 marvis 的 .q-empty 依赖父级 grid 居中，这里队列已改 block） */
+.q-list.is-empty{display:flex;align-items:center;justify-content:center}
+.q-resizer{position:absolute;top:0;bottom:0;right:-4px;width:8px;cursor:col-resize;z-index:7;touch-action:none}
+.q-resizer::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:1px;background:transparent;transition:background .12s}
+.q-resizer:hover::after,.q-resizer.on::after{background:var(--acc)}
+body.q-resizing{cursor:col-resize;user-select:none}
+body.q-resizing *{cursor:col-resize!important}
 .thumb{position:relative;border-radius:9px;overflow:hidden;cursor:pointer;border:1px solid var(--line);background:var(--panel-2);transition:.15s}
 .thumb:hover{border-color:var(--line-2);transform:translateY(-1px)}
 .thumb.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 6px 18px rgba(109,134,255,.22)}
@@ -186,10 +202,26 @@ svg{display:block}
 .thumb .state[data-s="pending"]{color:var(--tx-2)}
 .thumb .state[data-s="edit"]{color:var(--warn)}
 .thumb .tagcount{position:absolute;top:6px;right:6px;font-size:10.5px;font-family:var(--mono);color:#fff;background:rgba(6,10,16,.62);border:1px solid rgba(255,255,255,.12);border-radius:5px;padding:1px 4px}
+.thumb .meta{right:25px}
+.thumb{user-select:none;-webkit-user-select:none}
+.thumb .pick{position:absolute;right:5px;bottom:5px;z-index:2;width:16px;height:16px;display:grid;place-items:center;border-radius:4px;border:1px solid rgba(255,255,255,.32);background:rgba(6,10,16,.78);color:#fff;opacity:0;transition:.12s}
+.thumb:hover .pick,.thumb .pick:focus-visible,.thumb.picked .pick{opacity:1}
+.thumb.picked{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.thumb.picked .pick{background:var(--acc);border-color:var(--acc)}
+.thumb.picked .pick::after{content:"✓";font-size:11px;font-weight:700;line-height:1}
 .q-foot{display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--line);color:var(--tx-2);font-size:11.5px}
 .q-foot .icon-btn{width:24px;height:24px}
 .q-foot .icon-btn svg{width:13px;height:13px}
-.q-foot .icon-btn:first-of-type{margin-left:auto}
+/* 预览图大小：− 数值 + */
+.q-zoom{display:inline-flex;align-items:center;gap:1px;padding:1px;border:1px solid var(--line);border-radius:7px;background:var(--panel-2)}
+.q-zoom .icon-btn{width:21px;height:21px;border-radius:5px}
+.q-zoom .icon-btn:hover:not(:disabled){background:var(--raised);color:var(--tx)}
+.q-zoom .icon-btn:disabled{opacity:.32;cursor:default}
+.q-zoom .q-zoom-val{min-width:24px;text-align:center;font-family:var(--mono);font-size:10.5px;color:var(--tx-2)}
+.q-foot .q-delete{display:inline-flex;width:auto!important;gap:4px;margin-left:auto;padding:0 5px;font-size:11.5px;color:var(--tx-1);white-space:nowrap;border-radius:6px}
+.q-foot .q-delete:hover:not(:disabled){color:var(--err);background:rgba(255,80,100,.12)}
+.q-foot .q-delete:disabled{opacity:.36;cursor:default}
+.q-foot .q-delete svg{width:12px;height:12px}
 
 /* ============================================================ EDITOR */
 .editor{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel-3)}
@@ -244,6 +276,7 @@ select.mini{
 .tg-chips{display:flex;flex-wrap:wrap;gap:7px;max-width:100%}
 .tag-group.empty .tg-lbl{color:var(--tx-2)}
 .tag-group.empty .tg-rail{border-left-color:color-mix(in srgb,var(--c) 36%,transparent)}
+.tg-group-drop{outline:1px dashed color-mix(in srgb,var(--acc) 65%,transparent);outline-offset:3px;border-radius:6px}
 .add-mini{
   display:inline-flex;align-items:center;justify-content:center;width:28px;height:24px;padding:0;border-radius:6px;
   border:1px dashed var(--line-2);color:var(--tx-2);background:transparent;
@@ -320,12 +353,16 @@ select.mini{
   cursor:grab;position:relative;
   transition:.12s border-color,.12s background,box-shadow .12s;
   animation:chipIn .16s ease-out;
+  /* 拖动标签时不要触发原生文本选择，否则松手后拖动路径上的词会保持高亮 */
+  user-select:none;-webkit-user-select:none;
 }
 @keyframes chipIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
 .chip:hover{border-color:color-mix(in srgb,var(--c) 52%,transparent);background:color-mix(in srgb,var(--c) 13%,var(--panel-2))}
 .chip.sel{box-shadow:var(--glow);border-color:var(--acc);background:var(--acc-soft)}
-.chip.dragging{opacity:.35}
-.chip.over{border-left:2px solid var(--acc)}
+.chip.dragging{opacity:.35;pointer-events:none}
+.chip.over,.chip.over-before{box-shadow:inset 2px 0 0 var(--acc)}
+.chip.over-after{box-shadow:inset -2px 0 0 var(--acc)}
+.chip.drag-blocked{cursor:not-allowed}
 .chip .dot{width:5px;height:5px;border-radius:9px;background:var(--c);flex:0 0 auto}
 .chip .txt{display:flex;flex-direction:column;min-width:0;line-height:1.25}
 .chip .nm{font-family:var(--mono);font-size:12px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -336,6 +373,7 @@ select.mini{
   min-width:5ch;max-width:240px;height:16px;padding:0 3px;margin:0;
   border:1px solid var(--acc);border-radius:4px;background:var(--panel-1);
   outline:none;box-shadow:0 0 0 2px var(--acc-soft);
+  user-select:text;-webkit-user-select:text;
 }
 .chip.editing .wt{opacity:.55}
 .chip .zh{font-size:12px;color:var(--tx-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;line-height:1.2}
@@ -631,7 +669,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
 .main{display:grid;grid-template-columns:54px minmax(0,1fr);min-height:0;overflow:hidden}
 .view{display:grid;min-height:0;min-width:0}
 .view[hidden]{display:none}
-.view-wd{grid-template-columns:236px minmax(0,1fr) 372px}
+.view-wd{grid-template-columns:clamp(176px,var(--q-w,236px),44vw) minmax(0,1fr) 372px}
 .view-tag{grid-template-columns:minmax(0,1fr) 340px;position:relative}
 .view-tag.side-collapsed{grid-template-columns:minmax(0,1fr) 22px}
 .view-tag.side-collapsed .tag-side{border-left:1px solid var(--line)}
@@ -706,12 +744,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
 .hitem .acts .del:hover{color:var(--err)}
 
 /* 生成参数卡（替代原快捷键提示卡，快捷键说明只在桌面版设置页） */
-.gen-card{flex:0 0 auto;border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0;max-height:44vh}
+.gen-card{flex:0 0 auto;border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0;max-height:56vh}
 .gen-card .card-head{cursor:pointer}
 .gen-card.collapsed .gen-body{display:none}
 .gen-card.collapsed #genToggle{transform:rotate(-90deg)}
-.gen-body{padding:2px 12px 10px;display:flex;flex-direction:column;gap:7px;overflow-y:auto;min-height:0}
-.gen-row{display:flex;align-items:center;gap:6px}
+.gen-body{padding:5px 12px 10px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;min-height:0;flex:1 1 auto}
+.tag-side .hist-card{flex:1 1 clamp(64px,18vh,220px)}
+.gen-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .gen-row > label{font-size:11.5px;color:var(--tx-2);width:32px;flex:0 0 auto}
 .gen-row > label.w{width:auto}
 .gen-row .grow{flex:1;min-width:0}
@@ -726,6 +765,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
   padding:0 6px;font-size:12px;color:var(--tx-1);cursor:pointer;outline:none;appearance:none;
 }
 .gen-sel:focus{border-color:var(--acc)}
+.gen-sampler{display:inline-flex;flex:1 1 100%;min-height:26px;border-radius:6px;overflow:hidden;background:var(--panel-2);border:1px solid var(--line-2)}
+.gen-sampler:focus-within{border-color:var(--acc)}
+.gen-sampler .gen-lab{font-size:11px;color:var(--tx-2);flex:0 0 auto;padding-left:7px;display:inline-flex;align-items:center;white-space:nowrap}
+.gen-sampler select{border:0;border-radius:0;background-color:transparent;min-width:62px;padding:0 3px;text-align:center;flex:1 1 0;height:24px}
+.gen-sampler .gen-sep{width:1px;align-self:stretch;margin:5px 0;background:var(--line)}
 .gen-dim{flex:1 1 0;min-width:0;max-width:96px;text-align:center}
 .gen-seg{display:inline-flex;padding:2px;gap:2px;border:1px solid var(--line-2);border-radius:7px;background:var(--panel-2);height:26px;flex:1}
 .gen-seg button{flex:1;height:20px;border-radius:5px;font-size:12px;color:var(--tx-2);font-weight:600}
@@ -870,6 +914,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
   max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .lib-item{cursor:pointer}
+.lib-grid.sortable .lib-item{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.lib-grid.sorting .lib-item{cursor:grabbing}
+.lib-item.dragging{opacity:.35;border-color:var(--acc)!important;pointer-events:none}
+.lib-item.over-before{position:relative}
+.lib-item.over-before::before,.lib-item.over-after::after{content:"";position:absolute;top:3px;bottom:3px;width:2px;border-radius:2px;background:var(--acc);pointer-events:none}
+.lib-item.over-before::before{left:-4px}
+.lib-item.over-after::after{right:-4px}
 .lib-item .nm{flex:1;min-width:0;font-family:var(--mono);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lib-item .zh{flex:0 0 auto;font-size:11.5px;color:var(--tx-2);max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lib-item .x{
@@ -997,7 +1048,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
 .runner .box .cancel{margin-top:9px}
 
 /* ---- WD 反推页：纯反推布局（无编辑区，仅两处预览） ---- */
-.view-wd{grid-template-columns:236px minmax(0,1fr) 360px}
+.view-wd{grid-template-columns:clamp(176px,var(--q-w,236px),44vw) minmax(0,1fr) 360px}
 .view-wd .editor{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
 .view-wd .editor>.cand-card--wide{
   flex:1 1 auto;max-height:none;min-height:0;overflow:hidden;
@@ -1037,7 +1088,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
 .view-wd{position:relative}
 .view-wd .side{position:relative;overflow:visible}
 /* 反推页右栏收缩：图像预览 + 提示词来源整体向右侧收成 22px 竖条，行为与编辑页右侧一致 */
-.view-wd.side-collapsed{grid-template-columns:236px minmax(0,1fr) 22px}
+.view-wd.side-collapsed{grid-template-columns:clamp(176px,var(--q-w,236px),44vw) minmax(0,1fr) 22px}
 .view-wd.side-collapsed .side{border-left:1px solid var(--line)}
 .view-wd.side-collapsed .side > section{display:none}
 .view-wd .wd-side-toggle{left:-11px;right:auto}
@@ -1145,7 +1196,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
         <div class="lib-side-sec">
           <h4>操作</h4>
           <div class="lib-form">
-            <small><b>点标签正文</b>可改英文名 / 译名 / 分类；<b>✕</b> 从当前分类删除。<br>三个视图：<b>全部分类</b>=组合词∪Danbooru；<b>组合描述词</b>只收翻译后新增的词。</small>
+            <small><b>点标签正文</b>可改英文名 / 译名 / 分类；<b>拖动卡片</b>调整顺序；<b>✕</b> 从当前分类删除。<br>三个视图：<b>全部分类</b>=组合词∪Danbooru；<b>组合描述词</b>只收翻译后新增的词。</small>
             <div class="row">
               <button class="btn sm ghost" id="libAddTag2" data-icon="plus">新增标签</button>
               <button class="btn sm ghost" id="libClearCat" data-icon="trash">清空此分类</button>
@@ -1193,7 +1244,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
             <button class="tool" id="tClearBtn" data-icon="trash">清空</button>
             <button class="tool" id="tCollapseAll" data-icon="layers">折叠</button>
             <button class="tool" id="pasteClip" data-icon="clipboard">粘贴</button>
-            <button class="tool" id="historyBtn2" data-icon="history">历史</button>
           </div>
         </div>
 
@@ -1310,6 +1360,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
               <input class="gen-num" id="genCfg" type="number" min="0" max="30" step="0.1" value="4">
             </div>
             <div class="gen-row">
+              <div class="gen-sampler" role="group" aria-label="采样器和调度器">
+                <label class="gen-lab" for="genSampler">采样器</label>
+                <select class="gen-sel" id="genSampler" title="采样器"></select>
+                <span class="gen-sep"></span>
+                <label class="gen-lab" for="genScheduler">调度器</label>
+                <select class="gen-sel" id="genScheduler" title="调度器"></select>
+              </div>
+            </div>
+            <div class="gen-row">
               <label>种子</label>
               <input class="gen-num grow" id="genSeed" type="number" step="1" placeholder="-1 随机" value="-1">
               <label class="w">数量</label>
@@ -1347,10 +1406,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
       </div>
       <div class="q-list" id="qList"></div>
       <div class="q-foot">
-        <span>按文件名排序</span>
+        <div class="q-zoom" role="group" aria-label="调整预览图大小">
+          <button class="icon-btn" id="qZoomOut" title="缩小预览图" data-icon="zoom-out"></button>
+          <span class="q-zoom-val" id="qZoomVal">92</span>
+          <button class="icon-btn" id="qZoomIn" title="放大预览图" data-icon="zoom-in"></button>
+        </div>
         <button class="icon-btn" title="排序方式" data-icon="sort"></button>
-        <button class="icon-btn" title="清空队列" data-icon="trash"></button>
+        <button class="icon-btn q-delete" id="deleteSelectedImages" title="删除选中的图片" data-icon="trash" disabled><span>删除选中</span></button>
       </div>
+      <div class="q-resizer" id="qResizer" role="separator" aria-orientation="vertical" aria-label="拖动调整图片队列宽度" title="拖动调整图片队列宽度（双击复位）"></div>
     </aside>
 
     <section class="editor">
@@ -1561,14 +1625,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
   <button type="button" class="ctx-item" role="menuitem" data-t="all"><span class="ic" data-icon="selectall"></span><span class="txt">全选</span><kbd>Ctrl+A</kbd></button>
 </div>
 
-<div class="overlay" id="trDlg" hidden>
-  <div class="dialog" style="width:590px">
-    <div class="dlg-head">
-      <span data-icon="globe" style="width:14px;height:14px;display:block;color:var(--acc)"></span>
-      <b>翻译设置</b>
-      <span id="trMeta" style="font-size:11.5px;color:var(--tx-2);font-family:var(--mono)"></span>
-      <button class="icon-btn" id="trDlgClose" data-icon="close" style="margin-left:auto"></button>
-    </div>
+<!-- 翻译设置表单模板。独立翻译弹窗（#trDlg）已彻底移除：翻译设置只存在于
+     桌面端设置弹窗的「翻译」分区里，打开设置时克隆这份模板，控件 id 全局只有一份。 -->
+<template id="trPanelTpl">
+  <div class="dialog tr-inline">
     <div class="dlg-body">
       <div class="dlg-sec">
         <h4>翻译引擎（免费机翻 或 AI 接口）</h4>
@@ -1606,12 +1666,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
     </div>
     <div class="dlg-foot">
       <button class="btn sm ghost" id="trTest">测试连接</button>
+      <span id="trMeta" class="tr-meta"></span>
       <span class="grow"></span>
-      <button class="btn sm" id="trClose">关闭</button>
       <button class="btn sm primary" id="trSave">保存</button>
     </div>
   </div>
-</div>
+</template>
 
 <!-- 词库导出 / 备份 -->
 <div class="overlay" id="exDlg" hidden>
@@ -1821,8 +1881,24 @@ const DICT_MEMBERS = new WeakSet();
 const DMAP = Object.create(null);
 /* 作品名缓存是否已按当前词库扫过；词库变动时由 registerTag 置回 false */
 let seriesScanDone = false;
+/* 词库安装阶段同一个名字会被反复解析：registerTag 里一次、lookupTag / dictZhOf / isCaption
+   里又一次，13k 条词库逐条安装时同一批字符串要过三四遍，正则成了启动主要开销。
+   这里按原始字符串缓存解析结果，实际只解析一次。用户粘贴的整段提示词不进缓存，
+   避免长文本把表撑大；表满后不再写入，命中率已经足够。 */
+const TAG_UNESC_CACHE = new Map();
+const TAG_NAME_CACHE = new Map();
+const TAG_CACHE_KEY_MAX = 120;
+const TAG_CACHE_SIZE_MAX = 60000;
 function unescapeTagName(raw){
-  return String(raw == null ? '' : raw).trim().replace(/\\([()[\]{},\\])/g, '$1');
+  const key = raw == null ? '' : raw;
+  const cacheable = typeof key === 'string' && key.length <= TAG_CACHE_KEY_MAX;
+  if(cacheable){
+    const hit = TAG_UNESC_CACHE.get(key);
+    if(hit !== undefined) return hit;
+  }
+  const out = String(key).trim().replace(/\\([()[\]{},\\])/g, '$1');
+  if(cacheable && TAG_UNESC_CACHE.size < TAG_CACHE_SIZE_MAX) TAG_UNESC_CACHE.set(key, out);
+  return out;
 }
 function isNetworkToken(text){
   return /^<[a-z][\w.-]*:[^<>\r\n]+>$/i.test(text);
@@ -1836,11 +1912,22 @@ function loraSplit(text){
   return { kind:m[1], name:m[2], head:`<${m[1]}:${m[2]}>`, w: m[3]==null ? null : +m[3] };
 }
 function normalizeTagName(raw){
-  const text = unescapeTagName(raw);
-  if(isNetworkToken(text) || /^(BREAK|ADDCOMM|ADDROW|AND)$/.test(text) || /^[^\p{L}\p{N}]+$/u.test(text)) return text;
-  const name = text.toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
-  const score = name.match(/^score\s+(\d+)(?:\s+(up))?$/);
-  return score ? 'score_'+score[1]+(score[2]?'_up':'') : name;
+  const key = raw == null ? '' : raw;
+  const cacheable = typeof key === 'string' && key.length <= TAG_CACHE_KEY_MAX;
+  if(cacheable){
+    const hit = TAG_NAME_CACHE.get(key);
+    if(hit !== undefined) return hit;
+  }
+  const text = unescapeTagName(key);
+  let out;
+  if(isNetworkToken(text) || /^(BREAK|ADDCOMM|ADDROW|AND)$/.test(text) || /^[^\p{L}\p{N}]+$/u.test(text)) out = text;
+  else {
+    const name = text.toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    const score = name.match(/^score\s+(\d+)(?:\s+(up))?$/);
+    out = score ? 'score_'+score[1]+(score[2]?'_up':'') : name;
+  }
+  if(cacheable && TAG_NAME_CACHE.size < TAG_CACHE_SIZE_MAX) TAG_NAME_CACHE.set(key, out);
+  return out;
 }
 /* 句子里才会出现的虚词。原来「4 个词以上就判为句子」过宽：
    alice thymefield (sea of thyme)、bikini top under shirt 这类长标签会被判成 caption，
@@ -1877,17 +1964,42 @@ function registerTag(n, zh, cat, autocomplete=true){
   if(previous && ((specific(previous.cat) && !isArtistTag(name)) || (previous.cat!=='general' && category==='general'))) category = previous.cat;
   const record = previous || {n:name, zh:'', cat:category};
   record.cat = category;
-  if(zh && !record.zh) record.zh = zh;
+  if(zh && !record.zh && !(typeof ZH_CLEAR !== 'undefined' && ZH_CLEAR.has(name))) record.zh = zh;
   DMAP[name] = record;
   // 兼容旧词库的下划线键；编辑器和输出统一使用规范名称。
   DMAP[String(n).toLowerCase()] = record;
   /* 词库变了，作品名缓存要重扫一次 */
   seriesScanDone = false;
   if(autocomplete && !DICT_MEMBERS.has(record)){ DICT_MEMBERS.add(record); DICT.push(record); }
+  /* 译名可能在这条记录第二次注册时才补上，无条件登记一次（同记录不会重复入表） */
+  if(autocomplete) indexZhName(record);
   return record;
 }
+/* 中文名反查：旧实现每次未命中都用 DICT.find 全表扫，而每条候选还要经 dictZhOf→normalizeTagName，
+   词库安装期间这条路会被触发上万次，是启动耗时的另一个大头。改成按译名建反向索引，
+   同译名的候选只有少数几条，再按 dictZhOf 校验（译名已被清空的记录要跳过）保持原有语义。 */
+const ZH_INDEX = new Map();
+function indexZhName(rec){
+  if(!rec || !rec.zh) return;
+  const list = ZH_INDEX.get(rec.zh);
+  if(!list) ZH_INDEX.set(rec.zh, [rec]);
+  else if(!list.includes(rec)) list.push(rec);
+}
+function dropZhName(rec){
+  if(!rec || !rec.zh) return;
+  const list = ZH_INDEX.get(rec.zh);
+  if(!list) return;
+  const i = list.indexOf(rec);
+  if(i >= 0) list.splice(i,1);
+  if(!list.length) ZH_INDEX.delete(rec.zh);
+}
 function lookupTag(name){
-  return DMAP[normalizeTagName(name)] || DICT.find(d=>d.zh===name);
+  const direct = DMAP[normalizeTagName(name)];
+  if(direct) return direct;
+  const list = ZH_INDEX.get(name);
+  if(!list) return undefined;
+  for(const rec of list) if(dictZhOf(rec) === name) return rec;
+  return undefined;
 }
 
 /* ---- 中文：查表 → 分词组合兜底（短语/单词表来自 tagdata.zhWords） ---- */
@@ -1896,6 +2008,8 @@ const hasOwn = (o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 function composeZh(name){
   const key = String(name==null?'':name).replace(/_/g,' ').toLowerCase().replace(/\s+/g,' ').trim();
   if(!key) return '';
+  // 用户在词库管理里明确清空了译名：分词组合兜底也不应再把它「翻译」回来
+  if(typeof ZH_CLEAR !== 'undefined' && ZH_CLEAR.has(key)) return '';
   if(ZH_CACHE.has(key)) return ZH_CACHE.get(key);
   const table = (window.TF_TAGDATA && window.TF_TAGDATA.zhWords) || null;
   let out = '';
@@ -1920,6 +2034,13 @@ function composeZh(name){
   if(ZH_CACHE.size < 4000) ZH_CACHE.set(key, out);
   return out;
 }
+/* 词库条目 / 补全候选实际应显示的中文：读旧库表时仍保留原始 zh，
+   所以不能直接用 d.zh，必须先尊重「用户已在词库管理里清空」的决定。 */
+function dictZhOf(d){
+  if(!d) return '';
+  const n = normalizeTagName(d.n);
+  return ZH_CLEAR.has(n) ? '' : (d.zh || '');
+}
 function zhOf(t){
   if(!t) return '';
   // LoRA / 网络语法不是自然语言标签，词库里偶有脏数据（如 LoRA 条目被塞了「脸」），一律不显示中文
@@ -1928,6 +2049,8 @@ function zhOf(t){
   // 手改 / 恢复的译名优先级最高：标签项目数据里被旧版「全部翻译」写脏的 zh 不得盖住它
   const mine = CUSTOM_ZH.get(name);
   if(mine) return mine;
+  // 词库管理里明确把译名保存为空：保持空白，不被旧项目数据、内置词库、缓存或分词兜底填回
+  if(ZH_CLEAR.has(name)) return '';
   // 「保持英文」只拦自动翻译写入（见 applyAiZh），不再屏蔽标签数据里已有的中文
   if(t.zh) return t.zh;
   if(isZhLocked(name)) return ''; // 锁定且确实没中文：按英文原样显示，也不用本地分词拼出中文
@@ -1941,6 +2064,29 @@ function zhOf(t){
    这样「全部分类」里手改的译名、以及翻译出来的新词都能长期保留并随备份导出。 */
 const CUSTOM_ZH_KEY = 'tagforge.customZh';
 const CUSTOM_ZH = new Map();
+/* 用户主动清空的译名：不能用空串冒充 CUSTOM_ZH 的有效译名，也不能让内置词库、AI 缓存、
+   旧标签数据或分词兜底把它重新显示出来，所以单独持久化「留空」决定。 */
+const ZH_CLEAR_KEY = 'tagforge.zhClear';
+const ZH_CLEAR = new Set();
+function loadZhClear(){
+  try{
+    const raw = localStorage.getItem(ZH_CLEAR_KEY);
+    if(!raw) return;
+    const arr = JSON.parse(raw);
+    (Array.isArray(arr) ? arr : []).forEach(k=>{
+      const n = normalizeTagName(k);
+      if(!n) return;
+      ZH_CLEAR.add(n);
+      CUSTOM_ZH.delete(n);
+      if(typeof AI_ZH !== 'undefined') AI_ZH.delete(n);
+      const rec = DMAP[n];
+      if(rec) rec.zh = '';
+    });
+  }catch(e){}
+}
+function saveZhClear(){
+  try{ localStorage.setItem(ZH_CLEAR_KEY, JSON.stringify([...ZH_CLEAR])); }catch(e){}
+}
 function loadCustomZh(){
   try{
     const raw = localStorage.getItem(CUSTOM_ZH_KEY);
@@ -1955,15 +2101,23 @@ function saveCustomZh(){
 function setCustomZh(name, zh){
   const n = normalizeTagName(name);
   if(!n) return;
-  if(zh) CUSTOM_ZH.set(n, zh); else CUSTOM_ZH.delete(n);
-  if(zh && ZH_LOCK.delete(n)) saveZhLock();   // 手填译名即解除「保持英文」的锁定
+  zh = String(zh == null ? '' : zh).trim();
+  if(zh){
+    CUSTOM_ZH.set(n, zh);
+    if(ZH_CLEAR.delete(n)) saveZhClear();
+  } else {
+    CUSTOM_ZH.delete(n);
+    if(!ZH_CLEAR.has(n)){ ZH_CLEAR.add(n); saveZhClear(); }
+  }
+  if(ZH_LOCK.delete(n)) saveZhLock();   // 手改译名（含清空）都由用户接管，解除「保持英文」的锁定
   saveCustomZh();
   // 我们的译名变了 → 「组合描述词」「全部分类」要重算，卡片中文缓存也要丢
   invalidateLibRows(); invalidateLibZh();
   // 同步词典与 AI 缓存，保证 chip / 搜索 / 导出口径一致
   const rec = DMAP[n] || registerTag(n, zh, 'general', true);
-  if(rec && zh) rec.zh = zh;
-  if(zh) AI_ZH.set(n, zh);
+  if(rec) rec.zh = zh;
+  if(zh) AI_ZH.set(n, zh); else AI_ZH.delete(n);
+  saveTranslate();
 }
 
 /* 锁定清单：这些标签不参与任何自动翻译，界面按英文原样显示（旧版 Danbooru 词库里本来就没有中文的词）。
@@ -2020,7 +2174,7 @@ function loadTranslate(){
     const data = JSON.parse(raw);
     if(data && data.cfg) Object.assign(trCfg, data.cfg);
     (data && data.cache || []).forEach(row=>{
-      if(Array.isArray(row) && row[0] && row[1]) AI_ZH.set(row[0], row[1]);
+      if(Array.isArray(row) && row[0] && row[1] && !ZH_CLEAR.has(normalizeTagName(row[0]))) AI_ZH.set(row[0], row[1]);
     });
   }catch(e){ /* localStorage 在 file:// 下可能不可用 */ }
 }
@@ -2033,13 +2187,15 @@ function trReady(openIfNot){
   let ok;
   if(trIsFree()) ok = !!trCfg.enabled && !!FREE_TR[trCfg.freeProvider];
   else ok = trCfg.enabled && !!trCfg.base && !!trCfg.model && (!!trCfg.key || trLocalHost());
-  if(!ok && openIfNot) openTrDlg(true);
+  if(!ok && openIfNot) openTranslateSettings(true);
   return ok;
 }
 function applyAiZh(tag, zh, force){
   const name = normalizeTagName(tag);
   if(!name || !zh) return;
   if(ZH_LOCK.has(name)) return;   // 锁定标签保持英文，自动翻译不写
+  // 已清空译名的标签不会被自动翻译回填；右键「翻译成中文」显式传 force 才允许恢复。
+  if(ZH_CLEAR.has(name) && !force) return;
   /* 已有中文一律不覆盖：手改的（CUSTOM_ZH）和词库自带的（DMAP.zh）都比机翻/AI 译名权威。
      只有 force 时才写（词库管理页的「翻译」按钮只回填输入框，不落库）。 */
   if(!force){
@@ -2048,6 +2204,7 @@ function applyAiZh(tag, zh, force){
     if(builtin && builtin !== zh) return;
   }
   AI_ZH.set(name, zh);
+  if(force && ZH_CLEAR.delete(name)) saveZhClear();
   // 我们的译名变了 → 「组合描述词」「全部分类」要重算，卡片中文缓存也要丢
   invalidateLibRows(); invalidateLibZh();
   const rec = DMAP[name] || registerTag(name, zh, 'general', true);
@@ -2104,7 +2261,7 @@ function pruneAiZhOverBuiltin(){
   Object.keys(RECOVER_ZH).forEach(k=>{
     const n = normalizeTagName(k), zh = RECOVER_ZH[k];
     if(!n || !zh) return;
-    if(CUSTOM_ZH.get(n) !== zh){ CUSTOM_ZH.set(n, zh); changed++; }
+    if(CUSTOM_ZH.get(n) !== zh && !ZH_CLEAR.has(n)){ CUSTOM_ZH.set(n, zh); changed++; }
     if(ZH_LOCK.delete(n)) changed++;
   });
   /* 2) 旧版把这批「原版没有中文」的标签锁成「保持英文」，会连带屏蔽标签里已有的中文。
@@ -2130,6 +2287,7 @@ function pruneAiZhOverBuiltin(){
     if(!name) return false;
     const mine = CUSTOM_ZH.get(name);
     if(mine){ if(t.zh !== mine){ t.zh = mine; return true; } return false; }
+    if(ZH_CLEAR.has(name)){ if(t.zh){ t.zh = ''; return true; } return false; }
     if(ZH_LOCK.has(name)) return false;   // 锁定只拦自动翻译，不动已有中文
     if(!t.zh) return false;
     const ai = aiSnapshot.get(name);
@@ -2174,6 +2332,7 @@ function sanitizeEditorZh(){
     if(!name) return false;
     const mine = CUSTOM_ZH.get(name);
     if(mine){ if(t.zh !== mine){ t.zh = mine; return true; } return false; }
+    if(ZH_CLEAR.has(name)){ if(t.zh){ t.zh = ''; return true; } return false; }
     if(ZH_LOCK.has(name)) return false;   // 锁定只拦自动翻译，不动已有中文
     return false;
   };
@@ -2291,14 +2450,18 @@ function normalizeFreeZh(zh){
   return String(zh||'').replace(/[\s_]+/g,'').replace(/[。.,，!！?？]/g,'').trim();
 }
 async function translateTags(names, opts){
+  const force = !!(opts && opts.force);
   const list = [...new Set((names||[]).map(n=>normalizeTagName(n)).filter(n=>n && !isNetworkToken(n) && !/^\s*</.test(n)))];
   if(!list.length) return 0;
   /* 已有中文的标签不发请求：词库自带的中文、用户手改的译名都不允许被机翻/AI 覆盖。
      要改已有译名，走「词库管理 → 修改中文译名」；「保持英文」清单里的标签也不发请求。 */
   const locked = list.filter(n=>isZhLocked(n));
-  const pending = list.filter(n=>!isZhLocked(n) && !hasZhName(n));
+  const pending = list.filter(n=>!isZhLocked(n) && ((force && ZH_CLEAR.has(n)) || !hasZhName(n)));
   if(!pending.length){
-    if(locked.length) toast('选中的标签在「保持英文」清单里，未翻译','warn');
+    const cleared = list.filter(n=>ZH_CLEAR.has(n));
+    if(cleared.length && cleared.length===list.length) toast('选中的标签已设为不显示中文，未自动翻译','warn');
+    else if(locked.length) toast('选中的标签在「保持英文」清单里，未翻译','warn');
+    else if(cleared.length) toast('其余标签都已有中文或已设为不显示中文，未改动','warn');
     else toast('选中的标签都已有中文，未改动','warn');
     return 0;
   }
@@ -2310,7 +2473,7 @@ async function translateTags(names, opts){
       if(list.length > 1) toast(`免费翻译中… ${i+1}/${list.length}`);
       try{
         const rows = await trFreeRequest([list[i]]);
-        rows.forEach(r=>{ applyAiZh(r.tag, r.zh); done++; });
+        rows.forEach(r=>{ applyAiZh(r.tag, r.zh, force); done++; });
         saveTranslate();
         renderGroups(); renderCands();
       }catch(err){
@@ -2328,7 +2491,7 @@ async function translateTags(names, opts){
     try{
       const rows = await trRequest(chunk);
       if(!rows.length) throw new Error('返回格式无法解析');
-      rows.forEach(r=>{ applyAiZh(r.tag, r.zh); done++; });
+      rows.forEach(r=>{ applyAiZh(r.tag, r.zh, force); done++; });
       saveTranslate();
       renderGroups(); renderCands();
     }catch(err){
@@ -2341,6 +2504,9 @@ async function translateTags(names, opts){
 function hasZhName(name){
   const n = normalizeTagName(name);
   if(!n) return false;
+  // 用户明确保存为空的译名也算「已处理」：自动翻译不得把它重新填回来。
+  // 只有手动点「翻译 / 重新翻译」才会带 force 重新取回并解除清空标记。
+  if(ZH_CLEAR.has(n)) return true;
   /* 判定必须与 zhOf 的显示口径一致：zhOf 拿不到中文就不算「已有中文」。
      锁定「保持英文」只用来跳过自动翻译（见 translateTags），不能在这里假装有中文，
      否则会出现提示「都已有中文」但标签上仍是英文的自相矛盾。 */
@@ -2349,6 +2515,7 @@ function hasZhName(name){
 function tagHasZh(t){
   if(!t || isNetworkToken(t.n)) return true;
   const name = normalizeTagName(t.n);
+  if(ZH_CLEAR.has(name)) return true;
   return !!(t.zh || AI_ZH.get(name) || (DMAP[name]||{}).zh);
 }
 async function translateMissing(){
@@ -2363,69 +2530,88 @@ async function translateMissing(){
     if(tagHasZh(t)) return;                          // 已有中文（词库或手改）一律不翻译、不覆盖
     list.push(name);
   });
-  if(!list.length){ toast(lockedCnt ? '这些标签在「保持英文」清单里，未翻译' : '这些标签都已经有译名了','warn'); return 0; }
+  if(!list.length){
+    const cleared = ed.some(t=>ZH_CLEAR.has(normalizeTagName(t.n)));
+    toast(cleared ? '这些标签已有译名，或已被设为不显示中文' : (lockedCnt ? '这些标签在「保持英文」清单里，未翻译' : '这些标签都已经有译名了'),'warn'); return 0;
+  }
   if(!trReady(true)) return 0;
   const n = await translateTags(list);
   if(n) toast(`已翻译 ${n} 个标签`);
   return n;
 }
-function openTrDlg(focus){
-  const dlg = $('#trDlg');
-  if(!dlg) return;
-  closeMenus();
-  $('#trPreset').innerHTML = Object.entries(TR_PRESETS).map(([k,v])=>`<option value="${k}">${esc(v.label)}</option>`).join('');
-  $('#trPreset').value = TR_PRESETS[trCfg.preset] ? trCfg.preset : 'custom';
-  $('#trEngine').value = trIsFree() ? 'free' : 'ai';
-  $('#trFreeProvider').value = FREE_TR[trCfg.freeProvider] ? trCfg.freeProvider : 'mymemory';
-  $('#trBase').value = trCfg.base || '';
-  $('#trKey').value = trCfg.key || '';
-  $('#trModel').value = trCfg.model || '';
-  $('#trBatch').value = trCfg.batch;
-  $('#trEnable').classList.toggle('on', trCfg.enabled);
-  $('#trCacheMeta').textContent = `已缓存 ${AI_ZH.size} 条`;
-  $('#trMeta').textContent = trCfg.enabled ? '' : '已停用';
-  applyTrEngineUI();
-  dlg.hidden = false;
-  paintIcons(dlg);
-  const focusEl = focus ? $('#trKey') : $('#trEngine');
-  setTimeout(()=>{ try{ focusEl.focus(); }catch(e){} }, 60);
+/* 翻译设置只存在于桌面端设置弹窗的「翻译」分区：表单由模板 #trPanelTpl 在打开设置时克隆一份，
+   控件 id 全局唯一。下面这组函数都接受可选的 root 作用域（默认 document），
+   以便桌面端传入设置分区节点，避免和页面上其它同名控件串味。 */
+function trForm(sel, root){ return (root||document).querySelector(sel); }
+/* 把 trCfg 灌进表单（唯一一份灌值逻辑） */
+function syncTrForm(root){
+  const q = sel=>trForm(sel, root);
+  q('#trPreset').innerHTML = Object.entries(TR_PRESETS).map(([k,v])=>`<option value="${k}">${esc(v.label)}</option>`).join('');
+  q('#trPreset').value = TR_PRESETS[trCfg.preset] ? trCfg.preset : 'custom';
+  q('#trEngine').value = trIsFree() ? 'free' : 'ai';
+  q('#trFreeProvider').value = FREE_TR[trCfg.freeProvider] ? trCfg.freeProvider : 'mymemory';
+  q('#trBase').value = trCfg.base || '';
+  q('#trKey').value = trCfg.key || '';
+  q('#trModel').value = trCfg.model || '';
+  q('#trBatch').value = trCfg.batch;
+  q('#trEnable').classList.toggle('on', trCfg.enabled);
+  q('#trCacheMeta').textContent = `已缓存 ${AI_ZH.size} 条`;
+  q('#trMeta').textContent = trCfg.enabled ? '' : '已停用';
+  applyTrEngineUI(root);
 }
-function closeTrDlg(){ const dlg=$('#trDlg'); if(dlg) dlg.hidden = true; }
-function applyTrEngineUI(){
-  const free = $('#trEngine') && $('#trEngine').value === 'free';
-  const fb = $('#trFreeBox'), ab = $('#trAiBox');
+/* 打开翻译设置的唯一入口：打开设置弹窗并切到「翻译」分区（设置已开着时只切分区）。
+   桌面壳在 window.TF.settings 暴露了这个弹窗；Web 版没有设置弹窗，返回 false 即可，
+   调用方（trReady 等）继续按「未配置就别翻译」处理。 */
+function openTranslateSettings(focus){
+  closeMenus();
+  const open = (window.TF && typeof window.TF.settings === 'function') ? window.TF.settings : null;
+  if(!open) return false;
+  open('translate');
+  if(focus) setTimeout(()=>{
+    /* 免费机翻时 #trKey 所在的 AI 区块是隐藏的，聚焦会静默失败，所以按引擎挑关键输入框 */
+    const el = trIsFree() ? trForm('#trFreeProvider') : (trForm('#trKey') || trForm('#trEngine'));
+    if(!el) return;
+    try{ el.focus(); if(el.select) el.select(); }catch(e){}
+  }, 60);
+  return true;
+}
+function applyTrEngineUI(root){
+  const q = sel=>trForm(sel, root);
+  const eng = q('#trEngine');
+  const free = eng && eng.value === 'free';
+  const fb = q('#trFreeBox'), ab = q('#trAiBox');
   if(fb) fb.style.display = free ? '' : 'none';
   if(ab) ab.style.display = free ? 'none' : '';
 }
-function trReadForm(){
-  trCfg.engine = $('#trEngine').value === 'free' ? 'free' : 'ai';
-  trCfg.freeProvider = $('#trFreeProvider').value;
-  trCfg.preset = $('#trPreset').value;
-  trCfg.base = $('#trBase').value.trim();
-  trCfg.key = $('#trKey').value.trim();
-  trCfg.model = $('#trModel').value.trim();
-  trCfg.batch = Math.max(1, Math.min(60, parseInt($('#trBatch').value,10)||20));
+function trReadForm(root){
+  const q = sel=>trForm(sel, root);
+  trCfg.engine = q('#trEngine').value === 'free' ? 'free' : 'ai';
+  trCfg.freeProvider = q('#trFreeProvider').value;
+  trCfg.preset = q('#trPreset').value;
+  trCfg.base = q('#trBase').value.trim();
+  trCfg.key = q('#trKey').value.trim();
+  trCfg.model = q('#trModel').value.trim();
+  trCfg.batch = Math.max(1, Math.min(60, parseInt(q('#trBatch').value,10)||20));
 }
-function bindTrDlg(){
-  const dlg = $('#trDlg');
-  if(!dlg) return;
-  $$('#settingsBtn, #settingsBtn2').forEach(b=>b.onclick=()=>openTrDlg(false));
-  $('#trDlgClose').onclick = closeTrDlg;
-  $('#trClose').onclick = closeTrDlg;
-  dlg.addEventListener('click', e=>{ if(e.target===dlg) closeTrDlg(); });
-  $('#trEnable').onclick = ()=>{ trCfg.enabled = !trCfg.enabled; $('#trEnable').classList.toggle('on', trCfg.enabled); $('#trMeta').textContent = trCfg.enabled ? '' : '已停用'; };
+/* 绑定翻译表单的控件。root 是克隆出来的表单节点（桌面端设置分区）；
+   不传则退回 document，保持 Web 侧行为不变。 */
+function bindTrForm(root){
+  const q = sel=>trForm(sel, root);
+  if(!q('#trSave')) return;
+  q('#trEnable').onclick = ()=>{ trCfg.enabled = !trCfg.enabled; q('#trEnable').classList.toggle('on', trCfg.enabled); q('#trMeta').textContent = trCfg.enabled ? '' : '已停用'; };
   /* 已有中文一律不被翻译覆盖，这项不再提供开关 */
-  $('#trEngine').onchange = applyTrEngineUI;
-  $('#trPreset').onchange = ()=>{
-    const p = TR_PRESETS[$('#trPreset').value];
+  q('#trEngine').onchange = ()=>applyTrEngineUI(root);
+  q('#trPreset').onchange = ()=>{
+    const p = TR_PRESETS[q('#trPreset').value];
     if(!p) return;
-    $('#trBase').value = p.base;
-    $('#trModel').value = p.model;
+    q('#trBase').value = p.base;
+    q('#trModel').value = p.model;
   };
-  $('#trSave').onclick = ()=>{ trReadForm(); saveTranslate(); closeTrDlg(); toast('翻译设置已保存'); };
-  $('#trTest').onclick = async ()=>{
-    trReadForm();
-    const meta = $('#trMeta');
+  /* 保存后不再关窗口：设置弹窗本身由「完成 / Esc / 点遮罩」关闭，这里只提示结果 */
+  q('#trSave').onclick = ()=>{ trReadForm(root); saveTranslate(); toast('翻译设置已保存'); };
+  q('#trTest').onclick = async ()=>{
+    trReadForm(root);
+    const meta = q('#trMeta');
     meta.textContent = '测试中…';
     try{
       const rows = trIsFree() ? await trFreeRequest(['extremely detailed','watery eyes']) : await trRequest(['extremely detailed','watery eyes']);
@@ -2436,21 +2622,26 @@ function bindTrDlg(){
       toast('测试失败：'+(err && err.message || err), 'warn');
     }
   };
-  $('#trCacheClear').onclick = ()=>{
+  q('#trCacheClear').onclick = ()=>{
     AI_ZH.clear();
     saveTranslate();
     invalidateLibRows(); invalidateLibZh();
-    $('#trCacheMeta').textContent = '已缓存 0 条';
+    q('#trCacheMeta').textContent = '已缓存 0 条';
     renderGroups(); renderCands();
     if(state.page==='lib') renderMgTags();
     toast('翻译缓存已清空');
   };
+}
+/* 与翻译弹窗无关的启动期绑定：收藏弹层入口 + 齿轮按钮 + Esc 关闭顺序（翻译弹窗自带的 Esc 已随弹窗一起删除） */
+function bindMiscUi(){
   const favB = $('#favBtn'); if(favB) favB.onclick = ()=>openFavPop();
   const favB2 = $('#trAllBtn2'); if(favB2) favB2.onclick = ()=>openFavPop();
+  /* 齿轮按钮：桌面端由 desktop.js 覆盖成打开设置弹窗（默认停在「通常」分区），
+     Web 版没有设置弹窗，这里退到翻译设置的唯一入口，点了也不会弹出第二层窗口。 */
+  $$('#settingsBtn, #settingsBtn2').forEach(b=>b.onclick=()=>openTranslateSettings(false));
   document.addEventListener('keydown', e=>{
     if(e.key!=='Escape') return;
     const favM = $('#favMask'); if(favM && !favM.hidden){ closeFavPop(); return; }
-    if(!$('#trDlg').hidden){ closeTrDlg(); return; }
     // 词库导出 / 导入对话框
     const ex = $('#exDlg'), im = $('#imDlg');
     if(ex && !ex.hidden){ closeExDlg(); return; }
@@ -2583,7 +2774,8 @@ function normalizeStoredTags(tags){
     let loraW = null;
     if(lp){ n = lp.head; loraW = lp.w; }
     const hit = kind ? null : lookupTag(n);
-    const rec = {...t, n, zh:t.zh || (hit && hit.zh) || composeZh(n), cat:(hit && hit.cat!=='general' ? hit.cat : t.cat) || 'general'};
+    const zh = ZH_CLEAR.has(n) ? '' : (t.zh || (hit && hit.zh) || composeZh(n));
+    const rec = {...t, n, zh, cat:(hit && hit.cat!=='general' ? hit.cat : t.cat) || 'general'};
     if(kind) rec.kind=kind;
     rec.w = t.w!=null && Number.isFinite(+t.w) ? +t.w : 1;
     if(loraW!=null && rec.w===1) rec.w = loraW;
@@ -2654,9 +2846,8 @@ const SEPARATOR_TAGS = new Set(['BREAK','ADDCOMM','ADDROW','AND']);
 function serializeTags(tags){
   const visible=tags.filter(t=>!t.hidden);
   // 分隔指令（BREAK / ADDCOMM / ADDROW / AND）与前后标签有顺序关系，保留输入顺序。
-  // 自然语言 caption 归入「通用」块，仍然参与 Anima 分块——不能因为混了一条 caption
-  // 就整串原序输出，那样质量 / 角色 / 作品 / 画师 全都会留在原来的位置上。
   if(visible.some(t=>SEPARATOR_TAGS.has(String(t.n).trim().toUpperCase()))) return visible.map(fmtTag).join(', ');
+  // 其余按界面分组顺序输出；同一槽位内保持用户拖动后的先后顺序。
   const buckets={}; SLOT_ORDER.forEach(k=>buckets[k]=[]);
   visible.forEach(t=>buckets[slotOf(t)].push(fmtTag(t)));
   return SLOT_ORDER.flatMap(k=>buckets[k]).join(', ');
@@ -2899,8 +3090,174 @@ function art(key,u){
   return `<svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" width="100%" height="100%">${S[key]||S.sakura}</svg>`;
 }
 
-/* ============================================================ RENDER: queue */
+/* ============================================================ RENDER: queue
+   图片队列不再一次性铺满：预览图大小用 q-foot 的 −/+ 调整，超出部分靠滚轮浏览。
+   列表用虚拟滚动 —— 只挂视口附近（上下各多留 2 行）的缩略图节点，
+   几千张图时滚动也只需要改已有节点的位置，不会反复重建整列 DOM。 */
+const Q_TILE_KEY='tagforge.qTile', Q_TILE_MIN=64, Q_TILE_MAX=176, Q_TILE_DFT=92, Q_GAP=8;
+const qView = { list:[], cols:0, tileW:0, tileH:0, rowH:0, offsetX:0, first:-1, last:-1, raf:0, bound:false, ro:null };
+
+function qTileSize(){
+  const n = parseInt(readPref(Q_TILE_KEY, String(Q_TILE_DFT)), 10);
+  const v = isNaN(n) ? Q_TILE_DFT : n;
+  return Math.min(Q_TILE_MAX, Math.max(Q_TILE_MIN, v));
+}
+function setQTile(v){
+  const n = Math.min(Q_TILE_MAX, Math.max(Q_TILE_MIN, Math.round(v)));
+  writePref(Q_TILE_KEY, String(n));
+  qView.first = -1; qView.last = -1;
+  renderQueueZoom();
+  paintQueueWindow(true);
+}
+function renderQueueZoom(){
+  const t = qTileSize();
+  const val = $('#qZoomVal'), out = $('#qZoomOut'), inn = $('#qZoomIn');
+  if(val) val.textContent = String(t);
+  if(out) out.disabled = t <= Q_TILE_MIN;
+  if(inn) inn.disabled = t >= Q_TILE_MAX;
+}
+function queueGeom(box, count){
+  if(!box || !count || !box.clientWidth) return null;
+  const cs = getComputedStyle(box);
+  const padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
+  const inner = Math.max(48, box.clientWidth - padL - padR);
+  const size = qTileSize();
+  const cols = Math.max(1, Math.floor((inner + Q_GAP) / (size + Q_GAP)));
+  const natural = Math.floor((inner - Q_GAP * (cols - 1)) / cols);
+  // 列数取整后不要把单张图拉开太多：封顶在预设宽度的 1.35 倍，剩余空间左右均分留白
+  const tileW = Math.max(32, Math.min(natural, Math.round(size * 1.35)));
+  const used = tileW * cols + Q_GAP * (cols - 1);
+  const offsetX = Math.max(0, Math.floor((inner - used) / 2));
+  const tileH = Math.round(tileW * 4 / 3);
+  return { cols, tileW, tileH, offsetX, rowH: tileH + Q_GAP, rows: Math.ceil(count / cols) };
+}
+function thumbInner(img){
+  const nCand = Array.isArray(img.res) ? img.res.length : 0;
+  const st = img.id===state.imgId?'edit':img.status;
+  const picked = imgPick.has(img.id);
+  const src = img.thumb || img.url || '';
+  return `<div class="art">${src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`:art(img.art,img.id)}</div>
+      <div class="mask"></div>
+      <div class="state" data-s="${st}">${st==='done'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4"><path d="M5 12.5l4.5 4.5L19 7"/></svg>':'<b style="width:5px;height:5px;border-radius:9px;background:currentColor;display:block"></b>'}</div>
+      <span class="tagcount">${img.status==='pending'?'—':nCand}</span>
+      <div class="meta"><span>${img.name}</span></div>
+      <button type="button" class="pick" data-pick="${img.id}" title="${picked?'取消选择这张图片':'选择这张图片'}" aria-label="${picked?'取消选择':'选择'}" aria-pressed="${picked}"></button>`;
+}
+function thumbSig(img){
+  return [img.status, Array.isArray(img.res)?img.res.length:0, img.thumb||'', img.url||'', img.art||'', img.name].join('|');
+}
+function thumbNode(img){
+  const el = document.createElement('div');
+  el.dataset.id = img.id;
+  el.innerHTML = thumbInner(img);
+  el.dataset.sig = thumbSig(img);
+  el.className = 'thumb' + (img.id===state.imgId?' on':'') + (imgPick.has(img.id)?' picked':'');
+  return el;
+}
+/* 只更新状态位：没变的节点保留（图片不用重新加载），变了才重写内部结构 */
+function syncThumbState(el, img){
+  const picked = imgPick.has(img.id);
+  const cls = 'thumb' + (img.id===state.imgId?' on':'') + (picked?' picked':'');
+  if(el.className !== cls) el.className = cls;
+  const sig = thumbSig(img);
+  if(el.dataset.sig !== sig){
+    el.innerHTML = thumbInner(img);
+    el.dataset.sig = sig;
+    return;
+  }
+  const st = el.querySelector('.state');
+  if(st) st.dataset.s = img.id===state.imgId?'edit':img.status;
+  const pk = el.querySelector('.pick');
+  if(pk){
+    pk.title = picked?'取消选择这张图片':'选择这张图片';
+    pk.setAttribute('aria-label', picked?'取消选择':'选择');
+    pk.setAttribute('aria-pressed', String(picked));
+  }
+  const tc = el.querySelector('.tagcount');
+  if(tc) tc.textContent = img.status==='pending'?'—':String(Array.isArray(img.res)?img.res.length:0);
+}
+function ensureQVList(box){
+  let vl = document.getElementById('qVList');
+  if(vl && vl.parentElement === box) return vl;
+  box.textContent = '';
+  vl = document.createElement('div');
+  vl.className = 'q-vlist';
+  vl.id = 'qVList';
+  box.appendChild(vl);
+  return vl;
+}
+function paintQueueWindow(force){
+  const box = $('#qList');
+  if(!box) return;
+  const list = qView.list;
+  // 空列表时不要碰 #qList 的内部：桌面壳会在这里放自己的空状态提示，清掉就再也不会回来
+  if(!list.length){
+    qView.first = -1; qView.last = -1;
+    const cur = document.getElementById('qVList');
+    if(cur && cur.parentElement === box){ cur.textContent=''; cur.style.height='0px'; }
+    return;
+  }
+  const vl = ensureQVList(box);
+  const g = queueGeom(box, list.length);
+  if(!g){ if(vl.firstChild) vl.textContent=''; vl.style.height='0px'; qView.first=-1; qView.last=-1; return; }
+  vl.style.height = Math.max(0, (g.rows-1)*g.rowH + g.tileH) + 'px';
+  const vh = box.clientHeight || 400;
+  const firstRow = Math.max(0, Math.floor(box.scrollTop / g.rowH) - 2);
+  const lastRow = Math.min(g.rows-1, Math.floor((box.scrollTop + vh) / g.rowH) + 2);
+  const same = !force && firstRow===qView.first && lastRow===qView.last
+    && g.cols===qView.cols && g.tileW===qView.tileW && g.rowH===qView.rowH && g.offsetX===qView.offsetX;
+  if(same) return;
+  qView.cols=g.cols; qView.tileW=g.tileW; qView.tileH=g.tileH; qView.rowH=g.rowH; qView.offsetX=g.offsetX; qView.first=firstRow; qView.last=lastRow;
+  const keep = new Map();
+  Array.from(vl.children).forEach(el=>{ if(el.dataset.id) keep.set(el.dataset.id, el); });
+  const wanted = new Set();
+  const add = document.createDocumentFragment();
+  for(let r=firstRow; r<=lastRow; r++){
+    for(let c=0; c<g.cols; c++){
+      const idx = r*g.cols + c;
+      if(idx >= list.length) break;
+      const img = list[idx];
+      if(!img) continue;
+      wanted.add(img.id);
+      let el = keep.get(img.id);
+      if(!el){ el = thumbNode(img); add.appendChild(el); }
+      el.style.left = (g.offsetX + c*(g.tileW+Q_GAP)) + 'px';
+      el.style.top = (r*g.rowH) + 'px';
+      el.style.width = g.tileW + 'px';
+      el.style.height = g.tileH + 'px';
+      syncThumbState(el, img);
+    }
+  }
+  if(add.childNodes.length) vl.appendChild(add);
+  keep.forEach((el, id)=>{ if(!wanted.has(id)) el.remove(); });
+}
+function bindQueueView(){
+  const box = $('#qList');
+  if(qView.bound || !box) return;
+  qView.bound = true;
+  box.addEventListener('scroll', ()=>{
+    if(qView.raf) return;
+    qView.raf = requestAnimationFrame(()=>{ qView.raf = 0; paintQueueWindow(false); });
+  }, { passive:true });
+  box.addEventListener('click', e=>{
+    const el = e.target.closest('.thumb');
+    if(!el || !box.contains(el)) return;
+    const id = el.dataset.id;
+    if(!id) return;
+    if(e.target.closest('.pick') || e.ctrlKey || e.metaKey || e.shiftKey){ toggleImagePick(id); return; }
+    selectImage(id);
+  });
+  if(window.ResizeObserver){
+    // 拖分隔条时容器宽度逐帧变化，合并成每帧最多重排一次，避免大量图片时抖
+    qView.ro = new ResizeObserver(()=>{
+      if(qView.roRaf) return;
+      qView.roRaf = requestAnimationFrame(()=>{ qView.roRaf = 0; qView.first=-1; qView.last=-1; paintQueueWindow(true); });
+    });
+    qView.ro.observe(box);
+  }
+}
 function renderQueue(){
+  bindQueueView();
   const q = state.q.trim().toLowerCase();
   const list = IMAGES.filter(img=>{
     if(state.qFilter!=='all' && img.status!==state.qFilter) return false;
@@ -2908,18 +3265,12 @@ function renderQueue(){
     if(img.name.toLowerCase().includes(q)) return true;
     return (img.res||[]).some(t=>t.n.includes(q)||zhOf(t).includes(q));
   });
-  $('#qList').innerHTML = list.map(img=>{
-    const nCand = Array.isArray(img.res) ? img.res.length : 0;
-    const st = img.id===state.imgId?'edit':img.status;
-    return `<div class="thumb${img.id===state.imgId?' on':''}" data-id="${img.id}">
-      <div class="art">${img.thumb?`<img src="${esc(img.thumb)}" alt="">`:(img.url?`<img src="${esc(img.url)}" alt="">`:art(img.art,img.id))}</div>
-      <div class="mask"></div>
-      <div class="state" data-s="${st}">${st==='done'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4"><path d="M5 12.5l4.5 4.5L19 7"/></svg>':'<b style="width:5px;height:5px;border-radius:9px;background:currentColor;display:block"></b>'}</div>
-      <span class="tagcount">${img.status==='pending'?'—':nCand}</span>
-      <div class="meta"><span>${img.name}</span></div>
-    </div>`;
-  }).join('');
-  $$('#qList .thumb').forEach(el=>el.onclick=()=>selectImage(el.dataset.id));
+  qView.list = list;
+  paintQueueWindow(true);
+  // 桌面壳的空状态类只在自己包装的 renderQueue 里增删；内部直接调用时会残留，这里兜一层
+  const qBox = $('#qList');
+  if(qBox && IMAGES.length && qBox.classList.contains('is-empty')) qBox.classList.remove('is-empty');
+  syncImageDeleteButton();
 
   const done = IMAGES.filter(i=>i.status==='done').length;
   $('#fAll').textContent=IMAGES.length;
@@ -2931,6 +3282,119 @@ function renderQueue(){
   $$('#sbQueue').forEach(el=>{ el.textContent = ciText + '/' + IMAGES.length; });
   $$('#posNow').forEach(el=>{ el.textContent = ciText; });
   $('#posAll').textContent=IMAGES.length;
+}
+
+/* 队列多选删除：平时点缩略图仍是选中当前图，点右下角小方框（或 Ctrl/⌘/Shift 点缩略图）
+   勾选要删除的图片。只移除队列条目、对应编辑草稿和推理缓存；不删除原始文件。 */
+const imgPick = new Set();
+function toggleImagePick(id){
+  if(!IMAGES.some(img=>img.id===id)) return;
+  if(imgPick.has(id)) imgPick.delete(id); else imgPick.add(id);
+  renderQueue();
+}
+function syncImageDeleteButton(){
+  const btn=$('#deleteSelectedImages'); if(!btn) return;
+  const n=imgPick.size;
+  btn.disabled=!n;
+  btn.title=n?`删除选中的 ${n} 张图片`:'先点缩略图右下角的小方框选中要删除的图片';
+  const label=$('span',btn); if(label) label.textContent=n?`删除选中 (${n})`:'删除选中';
+}
+async function deleteSelectedImages(){
+  const picked=IMAGES.filter(img=>imgPick.has(img.id));
+  if(!picked.length){ toast('先选中要删除的图片','warn'); return; }
+  if(state.running || wdState.batch){ toast('正在反推，请稍后再删除','warn'); return; }
+  for(const img of picked){
+    IMAGES.splice(IMAGES.indexOf(img),1);
+    imgPick.delete(img.id);
+    delete state.editors[img.id];
+    delete window.TAG_CACHE[img.id];
+    const host=wdHost();
+    if(host && typeof host.tagCacheDel==='function'){ try{ await host.tagCacheDel(img.id); }catch(e){} }
+  }
+  const alive=new Set(IMAGES.map(img=>img.id));
+  imgPick.forEach(id=>{ if(!alive.has(id)) imgPick.delete(id); });
+  if(state.imgId && !alive.has(state.imgId)){
+    state.imgId=IMAGES.length ? IMAGES[0].id : null;
+    state.selected.clear(); state.zoom=1;
+    if($('#zoomVal')) $('#zoomVal').textContent='100%';
+    if(state.imgId && typeof restoreTagCache==='function') restoreTagCache(state.imgId);
+  }
+  if(typeof window.saveImages==='function'){ try{ window.saveImages(); }catch(e){} }
+  if(typeof saveEditors==='function'){ try{ saveEditors(); }catch(e){} }
+  renderQueue();
+  if(state.page==='wd'){ renderPreview(); renderCands(); renderFrameSize(); renderGroups(); renderPending(); }
+  if(typeof updateStatusbar==='function'){ try{ updateStatusbar(); }catch(e){} }
+  toast(`已删除选中的 ${picked.length} 张图片`);
+}
+/* 预览图大小：−/+ 逐级调整，双击数值复位 */
+function initQueueZoom(){
+  renderQueueZoom();
+  const out = $('#qZoomOut'), inn = $('#qZoomIn'), val = $('#qZoomVal');
+  const step = ()=>qTileSize() >= 120 ? 16 : 8;
+  if(out) out.onclick = ()=>setQTile(qTileSize() - step());
+  if(inn) inn.onclick = ()=>setQTile(qTileSize() + step());
+  if(val){
+    val.title = '当前预览图宽度，双击复位';
+    val.ondblclick = ()=>{ setQTile(Q_TILE_DFT); toast('预览图大小已复位'); };
+  }
+}
+/* 拖动队列右边界的分隔条：调整图片队列与 WD 反推区的占比（双击复位） */
+function initQueueResizer(){
+  const view = $('#pageWD');
+  const pane = view && $('#pageWD .queue');
+  const rz = $('#qResizer');
+  if(!view || !pane || !rz) return;
+  const MIN = 176, MAX = 560;
+  // 与 CSS 里 clamp(176px, var(--q-w), 44vw) 对齐：拖到上限时画面就该停住，别让值超出渲染宽度
+  const clampW = w => Math.round(Math.max(MIN, Math.min(MAX, view.clientWidth * .44, view.clientWidth - 360, w)));
+  const apply = (w, save)=>{
+    const v = clampW(w);
+    view.style.setProperty('--q-w', v + 'px');
+    if(save) writePref('tagforge.qWidth', String(v));
+  };
+  const saved = parseInt(readPref('tagforge.qWidth','0'), 10);
+  if(saved > 0) apply(saved, false);
+  let drag = false, sx = 0, sw = 0;
+  const stop = ()=>{
+    if(!drag) return;
+    drag = false;
+    rz.classList.remove('on');
+    document.body.classList.remove('q-resizing');
+    apply(pane.getBoundingClientRect().width, true);
+    qView.first = -1; qView.last = -1;
+    paintQueueWindow(true);
+  };
+  rz.addEventListener('pointerdown', e=>{
+    if(e.button !== 0) return;
+    drag = true; sx = e.clientX; sw = pane.getBoundingClientRect().width;
+    rz.classList.add('on');
+    document.body.classList.add('q-resizing');
+    try{ rz.setPointerCapture(e.pointerId); }catch(err){}
+    e.preventDefault();
+  });
+  rz.addEventListener('pointermove', e=>{ if(drag) apply(sw + (e.clientX - sx), false); });
+  rz.addEventListener('pointerup', stop);
+  rz.addEventListener('pointercancel', stop);
+  rz.addEventListener('dblclick', ()=>{
+    view.style.removeProperty('--q-w');
+    writePref('tagforge.qWidth','0');
+    qView.first = -1; qView.last = -1;
+    paintQueueWindow(true);
+    toast('队列宽度已复位');
+  });
+}
+function initQueueActions(){
+  const del = $('#deleteSelectedImages');
+  if(del) del.onclick = deleteSelectedImages;
+  initQueueZoom();
+  initQueueResizer();
+  document.addEventListener('keydown', e=>{
+    if(e.key!=='Delete' || state.page!=='wd') return;
+    if(state.running || wdState.batch || !imgPick.size) return;
+    if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')) return;
+    e.preventDefault();
+    deleteSelectedImages();
+  });
 }
 
 /* ============================================================ RENDER: preview */
@@ -2991,10 +3455,7 @@ function renderGroups(){
     if(q && !(t.n.includes(q)||zhOf(t).includes(q))) return;
     buckets[blockOf(t)].push({t,i});
   });
-  // 块内仍按槽位顺序（quality → year → rating …），同槽位保持原顺序。
-  // 槽位序号先算一次挂到条目上：原实现在比较函数里反复调用 slotOf，
-  // 而 slotOf → inferredSlot 每次都要 normalizeTagName + 多条正则 + 词典查找，
-  // n log n 次比较会把同一批标签重算几十遍。
+  // 分块按 Anima 顺序展示；块内按槽位顺序，同一槽位保留数组里的前后顺序（拖动即时生效）。
   BLOCKS.forEach(b=>{
     const items = buckets[b.key];
     items.forEach(it=>{ it.rk = slotRankOf(it.t); });
@@ -3068,9 +3529,10 @@ function inlineAcCandidates(query){
   DICT.forEach(d=>{
     if(!d || !d.n) return;
     const n = d.n.toLowerCase();
+    const zh = dictZhOf(d);
     let r = -1;
-    if(cjk){ if(d.zh && d.zh.startsWith(raw)) r=0; else if(d.zh && d.zh.includes(raw)) r=1; else if(n.startsWith(lq)) r=2; else if(n.includes(lq)) r=3; }
-    else { if(n.startsWith(lq)) r=0; else if(d.zh && d.zh.startsWith(raw)) r=1; else if(n.includes(lq)) r=2; else if(d.zh && d.zh.includes(raw)) r=3; }
+    if(cjk){ if(zh && zh.startsWith(raw)) r=0; else if(zh && zh.includes(raw)) r=1; else if(n.startsWith(lq)) r=2; else if(n.includes(lq)) r=3; }
+    else { if(n.startsWith(lq)) r=0; else if(zh && zh.startsWith(raw)) r=1; else if(n.includes(lq)) r=2; else if(zh && zh.includes(raw)) r=3; }
     if(r>=0) push(d,r);
   });
   return out.sort((a,b)=>a.r-b.r || a.n.length-b.n.length || COLL.compare(a.n, b.n)).slice(0,8);
@@ -3088,10 +3550,11 @@ function updateInlineAc(){
     return i<0 ? esc(text) : esc(text.slice(0,i))+'<mark>'+esc(text.slice(i,i+raw.length))+'</mark>'+esc(text.slice(i+raw.length));
   };
   ac.innerHTML = inlineAc.items.map((d,i)=>{
-    const main = cjk && d.zh ? d.zh : d.n;
-    const sub  = cjk && d.zh ? d.n : d.zh;
+    const zh = dictZhOf(d);
+    const main = cjk && zh ? zh : d.n;
+    const sub  = cjk && zh ? d.n : zh;
     return `<div class="ia-row${i===0?' on':''}" data-i="${i}" style="--c:${slotVar(slotOf({n:d.n,cat:d.cat}))}">
-      <span class="sd"></span><span class="nm${cjk&&d.zh?' zh-main':''}">${hl(main)}</span>
+      <span class="sd"></span><span class="nm${cjk&&zh?' zh-main':''}">${hl(main)}</span>
       ${sub?`<span class="zh">${esc(sub)}</span>`:''}</div>`;
   }).join('');
   ac.hidden = !inlineAc.items.length;
@@ -3111,7 +3574,7 @@ function acceptInlineAc(i){
   const key = inlineAc.key;
   // 先清引用，避免候选的 mousedown→blur 计时器再次把原始文本也加进去
   Object.assign(inlineAc,{card:null,input:null,list:null,key:null,items:[],index:0,composing:false,justComposed:false});
-  addTag({n:d.n, zh:d.zh, cat:d.cat, s:0}, key);
+  addTag({n:d.n, zh:dictZhOf(d), cat:d.cat, s:0}, key);
 }
 function commitAddCard(){
   const input = inlineAc.input, card = input && input.closest('.add-card');
@@ -3189,7 +3652,7 @@ const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>ESC_MAP[c]);
 function chipHTML(t,i){
   const slot = slotOf(t);
   const lock = t.locked ? `<span class="lock" data-icon="lock"></span>` : '';
-  return `<div class="chip${state.selected.has(i)?' sel':''}${t.hidden?' hidden-tag':''}${t.locked?' locked':''}" draggable="${t.locked?'false':'true'}" data-i="${i}" style="--c:${slotVar(slot)}">
+  return `<div class="chip${state.selected.has(i)?' sel':''}${t.hidden?' hidden-tag':''}${t.locked?' locked':''}" draggable="false" data-i="${i}" style="--c:${slotVar(slot)}">
     ${lock}
     <span class="dot"></span>
     <span class="txt">
@@ -3209,32 +3672,138 @@ function toggleChipLock(i){
   const t = editor()[i];
   if(!t) return;
   t.locked = !t.locked;
-  const el = $(canvasSel()+` .chip[data-i="${i}"]`);
-  if(el){
-    el.classList.toggle('locked', !!t.locked);
-    el.setAttribute('draggable', t.locked ? 'false' : 'true');
-    let lk = el.querySelector('.lock');
-    if(t.locked){
-      if(!lk){
-        lk = document.createElement('span');
-        lk.className = 'lock';
-        lk.dataset.icon = 'lock';
-        el.insertBefore(lk, el.firstChild);
-        paintIcons(el);
-      }
-    } else if(lk){
-      lk.remove();
-    }
-  }
+  // 锁定标签不参与拖动；重绘同步整组标记与可拖动状态。
+  renderGroups();
   renderStats();
   toast(t.locked ? `已锁定「${t.n}」，发送到编辑时不会被覆盖` : `已取消锁定「${t.n}」`);
+}
+
+/* ---------- 提示词标签拖拽排序 ----------
+   用 Pointer Events 自己做排序：不再启动浏览器的原生 HTML5 拖拽会话，
+   因此拖动途中滚轮仍可滚动画布，松手落在当前指针位置。 */
+const chipDrag = { pointerId:null, from:null, row:null, startX:0, startY:0, active:false, drop:null, blocked:false, cleanup:null, suppressClick:false, suppressTimer:0 };
+function clearChipDropMarks(){
+  $$('#tagCanvas .chip.over,#tagCanvas .chip.over-before,#tagCanvas .chip.over-after').forEach(el=>el.classList.remove('over','over-before','over-after'));
+  $$('#tagCanvas .tg-group-drop').forEach(el=>el.classList.remove('tg-group-drop'));
+}
+/* 拖动标签时浏览器会顺手做原生文本选区，这里把它清掉，避免松手后拖动路径上的词保持高亮。 */
+function clearTextSelection(){
+  try{
+    const s = window.getSelection();
+    if(s && !s.isCollapsed) s.removeAllRanges();
+  }catch(_){}
+}
+function cancelChipDrag(){
+  if(chipDrag.cleanup) chipDrag.cleanup();
+  clearChipDropMarks();
+  if(chipDrag.row) chipDrag.row.classList.remove('dragging');
+  Object.assign(chipDrag,{pointerId:null,from:null,row:null,active:false,drop:null,blocked:false,cleanup:null});
+  const canvas = $('#tagCanvas'); if(canvas) canvas.classList.remove('chip-dragging');
+  clearTextSelection();
+}
+function locateChipDrop(x, y){
+  const hit = document.elementFromPoint(x, y);
+  if(!hit || !hit.closest('#tagCanvas .tg-flow')) return null;
+  const chip = hit && hit.closest('#tagCanvas .chip');
+  if(chip){
+    const r = chip.getBoundingClientRect();
+    const after = x > r.left + r.width / 2 || (x >= r.left && x <= r.right && y > r.top + r.height / 2 && y - r.bottom < 18);
+    return { to:+chip.dataset.i, where:after?'after':'before' };
+  }
+  const group = hit && hit.closest('#tagCanvas .tag-group');
+  if(group && group.dataset.slot){
+    const chips = $$('.chip', group);
+    if(chips.length){
+      return y < chips[0].getBoundingClientRect().top ? { to:+chips[0].dataset.i, where:'before' } : { to:+chips[chips.length-1].dataset.i, where:'after' };
+    }
+    return { slot:group.dataset.slot };
+  }
+  return null;
+}
+function markChipDrop(drop){
+  clearChipDropMarks();
+  if(!drop) return;
+  if(drop.slot){ const group=$(`#tagCanvas .tag-group[data-slot="${drop.slot}"]`); if(group) group.classList.add('tg-group-drop'); return; }
+  const el=$(`#tagCanvas .chip[data-i="${drop.to}"]`);
+  if(el) el.classList.add(drop.where==='after'?'over-after':'over-before');
+}
+function bindChipDrag(el, i){
+  el.onpointerdown = e=>{
+    if(e.button!==0 || e.pointerType==='mouse' && !(e.buttons&1) || e.target.closest('.x,.chip-in')) return;
+    cancelChipDrag();
+    chipDrag.suppressClick=false; clearTimeout(chipDrag.suppressTimer);
+    const t=editor()[i];
+    if(!t) return;
+    chipDrag.pointerId=e.pointerId; chipDrag.from=i; chipDrag.row=el;
+    chipDrag.startX=e.clientX; chipDrag.startY=e.clientY;
+    chipDrag.active=false; chipDrag.drop=null; chipDrag.blocked=!!t.locked;
+    const key=e.pointerId;
+    const onMove=ev=>{
+      if(!chipDrag.row || ev.pointerId!==key) return;
+      const dist=Math.hypot(ev.clientX-chipDrag.startX, ev.clientY-chipDrag.startY);
+      if(!chipDrag.active && dist<5) return;
+      // 指针移到按钮/标签外时移动事件也可能只到 window；统一在 window 上接收。
+      if(!chipDrag.active){ chipDrag.active=true; clearTextSelection(); if(chipClickTimer){ clearTimeout(chipClickTimer); chipClickTimer=0; } el.classList.add('dragging'); $('#tagCanvas').classList.add('chip-dragging'); if(chipDrag.blocked) el.classList.add('drag-blocked'); }
+      if(ev.pointerType==='mouse' && !(ev.buttons&1)){ cancelChipDrag(); return; }
+      const drop=locateChipDrop(ev.clientX,ev.clientY);
+      chipDrag.drop=drop;
+      markChipDrop(chipDrag.blocked?null:drop);
+    };
+    const onUp=ev=>{
+      if(!chipDrag.row || ev.pointerId!==key) return;
+      const from=chipDrag.from, drop=chipDrag.drop, active=chipDrag.active, blocked=chipDrag.blocked;
+      const ok=ev.type==='pointerup';
+      cancelChipDrag();
+      if(active && ok){
+        // 拖动结束后浏览器仍可能对原标签派发 click，不能让延迟单击把它锁定/解锁。
+        chipDrag.suppressClick=true;
+        clearTimeout(chipDrag.suppressTimer);
+        chipDrag.suppressTimer=setTimeout(()=>{ chipDrag.suppressClick=false; },0);
+      }
+      if(blocked && active && ok){ toast('已锁定「'+editor()[from]?.n+'」，不能拖动','warn'); return; }
+      if(!active || !ok || !drop) return;
+      reorderChip(from,drop);
+    };
+    const onBlur=()=>cancelChipDrag();
+    window.addEventListener('pointermove',onMove,{passive:true});
+    window.addEventListener('pointerup',onUp,{passive:true});
+    window.addEventListener('pointercancel',onUp,{passive:true});
+    window.addEventListener('blur',onBlur);
+    chipDrag.cleanup=()=>{
+      window.removeEventListener('pointermove',onMove);
+      window.removeEventListener('pointerup',onUp);
+      window.removeEventListener('pointercancel',onUp);
+      window.removeEventListener('blur',onBlur);
+    };
+  };
+}
+function reorderChip(from, drop){
+  const arr=editor(), moved=arr[from];
+  if(!moved) return;
+  if(moved.locked) return;
+  const to = drop.slot ? arr.length-1 : drop.to;
+  const target = arr[to];
+  if(!target || target===moved) return;
+  if(arr.indexOf(moved)===arr.indexOf(target)+(drop.where==='after'?1:0)) return;
+  snap();
+  arr.splice(from,1);
+  const at=arr.indexOf(target);
+  const slot=drop.slot || (blockOf(target)==='pre' ? slotOf(target) : blockOf(target));
+  moved.slot=slot;
+  moved.manualSlot=true;
+  arr.splice(at+(drop.where==='after'?1:0),0,moved);
+  const ni=arr.indexOf(moved);
+  state.selected.clear(); state.selected.add(ni);
+  renderGroups(); renderCands();
 }
 
 function bindChips(){
   $$(canvasSel()+' .chip').forEach(el=>{
     const i = +el.dataset.i;
+    el.draggable = false;
     el.onclick = e=>{
       if(e.target.closest('.x')) return;
+      if(chipDrag.suppressClick){ chipDrag.suppressClick=false; return; }
       // Ctrl / Shift 单击仍为多选：批量右键操作与拖动需要选区
       if(e.ctrlKey||e.metaKey||e.shiftKey){
         state.selected.has(i)?state.selected.delete(i):state.selected.add(i);
@@ -3251,31 +3820,7 @@ function bindChips(){
       if(chipClickTimer){ clearTimeout(chipClickTimer); chipClickTimer = 0; }
       editChipName(i);
     };
-    el.ondragstart = e=>{
-      if(editor()[i] && editor()[i].locked){ e.preventDefault(); toast('质量块位置固定，不能拖动','warn'); return; }
-      el.classList.add('dragging'); e.dataTransfer.setData('text/plain',String(i));
-    };
-    el.ondragend = ()=>el.classList.remove('dragging');
-    el.ondragover = e=>{ e.preventDefault(); el.classList.add('over'); };
-    el.ondragleave = ()=>el.classList.remove('over');
-    el.ondrop = e=>{
-      e.preventDefault(); el.classList.remove('over');
-      const from = +(e.dataTransfer.getData('text/plain')||[...state.selected][0]);
-      const to = +el.dataset.i;
-      if(from===to||Number.isNaN(from)) return;
-      const arr = editor();
-      if(arr[from] && arr[from].locked){ toast('质量块位置固定，不能拖动','warn'); return; }
-      snap();
-      const target = arr[to];
-      const moved = arr.splice(from,1)[0];
-      moved.slot = slotOf(target);              // 拖到别的分组 = 改所属位置
-      moved.manualSlot = true;
-      const at = arr.indexOf(target);
-      arr.splice(at<0?to:at,0,moved);
-      const ni = arr.indexOf(moved);
-      state.selected.clear(); state.selected.add(ni);
-      renderGroups(); renderCands();
-    };
+    bindChipDrag(el,i);
   });
 }
 
@@ -3318,7 +3863,7 @@ function ctxOpen(e, i){
   }
   const trTxt = $('#ctxTrTxt');
   if(trTxt){
-    const hasAll = ctxTargets.every(k=>tagHasZh(ed[k]));
+    const hasAll = ctxTargets.every(k=>tagHasZh(ed[k]) && !ZH_CLEAR.has(normalizeTagName(ed[k].n)));
     trTxt.textContent = multi
       ? `${hasAll ? '重新翻译' : '翻译'} ${ctxTargets.length} 个标签`
       : (hasAll ? '重新翻译' : '翻译成中文');
@@ -3493,7 +4038,7 @@ function ctxAct(act){
   if(act==='tr'){
     const names = ks.map(k=>ed[k].n);
     ctxClose();
-    translateTags(names).then(cnt=>{ if(cnt) toast(cnt>1?`已翻译 ${cnt} 个标签`:'已翻译'); });
+    translateTags(names, {force:true}).then(cnt=>{ if(cnt) toast(cnt>1?`已翻译 ${cnt} 个标签`:'已翻译'); });
     return;
   }
   if(act==='fav'){
@@ -3706,10 +4251,10 @@ function renameEditorTag(i, raw){
   t.n = next;
   // 译文跟着新名字走：新名字有现成译名就用它；查不到时只在「原名是新名的前后缀」这种
   // 拼写微调下沿用旧译名，其余情况清空，避免「短发」这类旧译名挂在不相关的新英文名上
-  const zh = CUSTOM_ZH.get(next) || AI_ZH.get(next) || (DMAP[next] && DMAP[next].zh)
-           || ((lookupTag(next) || {}).zh) || composeZh(next);
-  const grew = !!t.zh && (String(old).includes(next) || next.includes(String(old)));
-  t.zh = zh || (grew ? t.zh : '');
+  const zh = ZH_CLEAR.has(next) ? '' : (CUSTOM_ZH.get(next) || AI_ZH.get(next) || (DMAP[next] && DMAP[next].zh)
+           || ((lookupTag(next) || {}).zh) || composeZh(next));
+  const grew = !ZH_CLEAR.has(next) && !!t.zh && (String(old).includes(next) || next.includes(String(old)));
+  t.zh = ZH_CLEAR.has(next) ? '' : (zh || (grew ? t.zh : ''));
   t.cat = t.cat || 'general';
   // 数据结构同步：新名字登记进 DMAP / 补全词典，避免它变成「词库外的词」
   const rec = registerTag(next, t.zh || '', t.cat, true);
@@ -3764,7 +4309,7 @@ function applySort(){
     const d = ka.s - kb.s;
     if(d) return d;
     if(state.sortMode===1) return b.w-a.w || b.s-a.s;
-    if(state.sortMode===2) return COLL.compare(a.n, b.n);
+    if(state.sortMode===2) return COLL.compare(a.n,b.n);
     return ka.i - kb.i || b.s-a.s;
   });
   state.selected.clear();
@@ -3906,7 +4451,9 @@ const FAV_KEY = 'tagforge.favorites';
 
 /* ============================================================ 生成参数（给 Anima 笔记本） */
 const GEN_KEY = 'tagforge.gen';
-const GEN_DEF = { mode:'t2i', w:832, h:1216, steps:28, cfg:4, seed:-1, batch:1, denoise:0.65, collapsed:false };
+const GEN_DEF = { mode:'t2i', w:832, h:1216, steps:28, cfg:4, sampler:'er_sde', scheduler:'simple', seed:-1, batch:1, denoise:0.65, collapsed:false };
+const GEN_SAMPLERS = ['er_sde','euler','euler_ancestral','dpmpp_2m','dpmpp_2m_sde','dpmpp_3m_sde','res_multistep'];
+const GEN_SCHEDULERS = ['simple','normal','karras','exponential','ddim_uniform','sgm_uniform','beta','kl_optimal'];
 const gen = Object.assign({}, GEN_DEF);
 const GEN_PRESETS = {
   '832x1216':[832,1216], '1216x832':[1216,832],
@@ -3940,6 +4487,8 @@ function loadGen(){
   gen.seed = Number.isFinite(+gen.seed) ? Math.round(+gen.seed) : -1;
   gen.batch = Math.min(16, Math.max(1, Math.round(+gen.batch || 1)));
   gen.denoise = Math.min(1, Math.max(0.05, Math.round((+gen.denoise || 0.65)*100)/100));
+  gen.sampler = GEN_SAMPLERS.includes(String(gen.sampler)) ? String(gen.sampler) : GEN_DEF.sampler;
+  gen.scheduler = GEN_SCHEDULERS.includes(String(gen.scheduler)) ? String(gen.scheduler) : GEN_DEF.scheduler;
 }
 function saveGen(){
   try{ localStorage.setItem(GEN_KEY, JSON.stringify(gen)); }catch(e){}
@@ -3955,6 +4504,7 @@ function genSummary(){
     gen.w + '×' + gen.h,
     gen.steps + '步',
     'CFG ' + (+gen.cfg).toFixed(1),
+    gen.sampler + ' / ' + gen.scheduler,
     '种子 ' + gen.seed,
     '数量 ' + gen.batch
   ];
@@ -3977,6 +4527,14 @@ function genPaintUI(){
   const setN = (sel, v)=>{ const el = $(sel); if(el) el.value = v; };
   fillDimSel('#genW', gen.w); fillDimSel('#genH', gen.h);
   setN('#genSteps', gen.steps); setN('#genCfg', gen.cfg);
+  const setOpts = (sel, list, value)=>{
+    const el = $(sel); if(!el) return;
+    const sig = list.join(',');
+    if(el.dataset.sig !== sig){ el.innerHTML = list.map(v=>'<option value="'+v+'">'+v+'</option>').join(''); el.dataset.sig = sig; }
+    el.value = value;
+  };
+  setOpts('#genSampler', GEN_SAMPLERS, gen.sampler);
+  setOpts('#genScheduler', GEN_SCHEDULERS, gen.scheduler);
   setN('#genSeed', gen.seed); setN('#genBatch', gen.batch);
   const rd = $('#genDenoise');
   if(rd){ rd.value = gen.denoise; rd.disabled = gen.mode !== 'i2i'; }
@@ -3997,6 +4555,9 @@ function genReadUI(){
   gen.cfg = Math.round(val('#genCfg', 0, 30, gen.cfg)*10)/10;
   gen.seed = Math.round(val('#genSeed', -1, 9007199254740991, gen.seed));
   gen.batch = Math.round(val('#genBatch', 1, 16, gen.batch));
+  const sp = $('#genSampler'), sc = $('#genScheduler');
+  if(sp && GEN_SAMPLERS.includes(sp.value)) gen.sampler = sp.value;
+  if(sc && GEN_SCHEDULERS.includes(sc.value)) gen.scheduler = sc.value;
   const rd = $('#genDenoise'); if(rd) gen.denoise = Math.round(parseFloat(rd.value)*100)/100;
   if(note) genNote(note, false);
   else genNote('', false);
@@ -4052,10 +4613,13 @@ function animaPayloadText(){
   const obj = {
     v: 1,
     mode: gen.mode,
+    sampler: gen.sampler,
+    scheduler: gen.scheduler,
     positive: serializeTags(textTags),
     negative: savedNeg ? parsePrompt(savedNeg).map(fmtTag).join(', ') : '',
     params: {
       w: gen.w, h: gen.h, steps: gen.steps, cfg: gen.cfg,
+      sampler: gen.sampler, scheduler: gen.scheduler,
       seed: gen.seed, batch: gen.batch,
       denoise: gen.mode === 'i2i' ? gen.denoise : 1
     },
@@ -4102,6 +4666,10 @@ function bindGenPanel(){
     rd.oninput = ()=>{ genReadUI(); saveGen(); refreshSbHints(); };
     rd.onchange = ()=>{ genReadUI(); genPaintUI(); saveGen(); refreshSbHints(); };
   }
+  ['#genSampler','#genScheduler'].forEach(sel=>{
+    const el = $(sel); if(!el) return;
+    el.onchange = ()=>{ genReadUI(); genPaintUI(); saveGen(); refreshSbHints(); genNote('', false); };
+  });
   const sw = $('#genSwap');
   if(sw) sw.onclick = ()=>{ const t = gen.w; gen.w = gen.h; gen.h = t; genPaintUI(); saveGen(); refreshSbHints(); };
   const ca = $('#copyAnima');
@@ -4205,7 +4773,7 @@ function parsePrompt(text){
     if(/^[\[{]/.test(s) || /[|]/.test(s)) return [syntax(s,w)];
     const name=normalizeTagName(s), hit=lookupTag(name) || lookupTag(s);
     if(!name) return [];
-    const rec={n:hit ? hit.n : name,zh:(hit && hit.zh) || composeZh(name),cat:hit ? hit.cat : 'general',w,s:0};
+    const rec={n:hit ? hit.n : name,zh:ZH_CLEAR.has(name) ? '' : ((hit && hit.zh) || composeZh(name)),cat:hit ? hit.cat : 'general',w,s:0};
     if(isArtistTag(rec.n)) rec.cat='artist';
     return [rec];
   }
@@ -4334,7 +4902,7 @@ function seedHistory(){
   const mk = (kind, names, mins)=>{
     const tags = names.map(n=>{
       const d = DMAP[n] || {n, zh:'', cat:'general'};
-      const t = {n:d.n, zh:d.zh || composeZh(d.n), cat:d.cat, w:1};
+      const t = {n:d.n, zh:dictZhOf(d) || composeZh(d.n), cat:d.cat, w:1};
       t.slot = slotOf(t);
       return t;
     });
@@ -4593,6 +5161,7 @@ TAG_CATS.forEach(c=>{ c.tags=[...new Set(c.tags.map(normalizeLibraryEntry))]; })
 function renderCatBar(){
   const box = $('#catScroller');
   if(!box) return;
+  if(typeof syncCatPop === 'function') syncCatPop();
   // 自定义分类的 kind 可能不在预置配色里，用内联 --cc 兜底，保证颜色跟左栏一致
   const btn = c=>{
     const custom = c.kind && !['warm','olive','red','magenta','blue'].includes(c.kind);
@@ -4608,6 +5177,12 @@ function renderCatBar(){
   $$('.cat-btn', box).forEach(b=>b.onclick=e=>{ e.stopPropagation(); openCatPop(b.dataset.cat); });
   const mg = box.querySelector('#catManage');
   if(mg) mg.onclick = e=>{ e.stopPropagation(); openMgPop(); };
+}
+
+/* 分类重命名 / 新增 / 删除 / 重排后：已打开的分类浮层标题、已选分类按钮同步刷新。 */
+function syncCatPop(){
+  $$('.cat-btn').forEach(b=>b.classList.toggle('on', !!state.catKey && b.dataset.cat===state.catKey && !$('#catPop').hidden));
+  if(state.catKey && $('#catPop') && !$('#catPop').hidden) renderCatTags($('#catQuery')?$('#catQuery').value:'');
 }
 
 function openCatPop(key){
@@ -4626,7 +5201,6 @@ function closeCatPop(){
   const pop = $('#catPop');
   if(pop) pop.hidden = true;
   state.catKey = null;
-  state.pendingCat = null;
   $$('.cat-btn').forEach(b=>b.classList.remove('on'));
 }
 
@@ -4644,7 +5218,7 @@ function renderCatTags(qraw){
   let list, title;
   if(q){
     list = catPool().filter(n=>{
-      const zh = (DMAP[n]||{}).zh || '';
+      const zh = dictZhOf(DMAP[n]);
       return n.toLowerCase().includes(q) || (zh && zh.includes(qraw.trim()));
     }).slice(0,80);
     title = '搜索结果';
@@ -4667,7 +5241,8 @@ function renderCatTags(qraw){
 
   box.innerHTML = list.map(n=>{
     const d = DMAP[n] || {};
-    return `<button class="cat-tag${names.has(n)?' on':''}" data-n="${esc(n)}" title="${esc(n)}">${esc(n)}${d.zh?`<i>${esc(d.zh)}</i>`:''}</button>`;
+    const zh = dictZhOf(d);
+    return `<button class="cat-tag${names.has(n)?' on':''}" data-n="${esc(n)}" title="${esc(n)}">${esc(n)}${zh?`<i>${esc(zh)}</i>`:''}</button>`;
   }).join('');
   $$('.cat-tag', box).forEach(b=>b.onclick=()=>pickCatTag(b.dataset.n));
 }
@@ -4723,18 +5298,25 @@ function loadCats(){
     const byKey = new Map(TAG_CATS.map(c=>[c.key, c]));
     const next = [];
     saved.forEach(sc=>{
-      if(!sc || !sc.key) return;
-      const c = byKey.get(sc.key);
-      if(!c) return;                       // 不认识的 key（版本差异）直接忽略
+      if(!sc || !sc.key || typeof sc.key !== 'string') return;
+      // 已存在则跳过（重复 key 不能生成两张卡片）；内置分类按存档顺序恢复
+      let c = byKey.get(sc.key);
+      if(!c){
+        // 用户自己新建的分类（key 以 user_ 开头，运行时才生成）：随存档一起恢复。
+        // 旧版这里直接忽略未知 key，自建分类和里面的词重启后整组消失。
+        if(!sc.key.startsWith('user_') || !sc.label || next.some(x=>x.key===sc.key)) return;
+        c = { key:sc.key, label:String(sc.label), kind: (typeof sc.kind==='string' && sc.kind) || 'warm', tags:[] };
+      }
       byKey.delete(sc.key);
       if(typeof sc.label==='string' && sc.label.trim()) c.label = sc.label.trim();
       if(sc.kind) c.kind = sc.kind;
-      if(Array.isArray(sc.tags)) c.tags = [...new Set(sc.tags.map(normalizeLibraryEntry))];
+      if(Array.isArray(sc.tags)) c.tags = [...new Set(sc.tags.map(normalizeLibraryEntry).filter(Boolean))];
       next.push(c);
     });
     // 存档里没有的分类（新版本新增的内置分类）追加到末尾，避免升级后消失
     byKey.forEach(c=>next.push(c));
     TAG_CATS.splice(0, TAG_CATS.length, ...next);
+    libRenderPending = 0;
   }catch(e){}
 }
 /* ---- 词库管理（整页视图） ----
@@ -5201,15 +5783,18 @@ function libRowZh(raw, known){
   let zh = '';
   if(!isNetworkToken(key) && !/^\s*</.test(key)){
     const name = normalizeTagName(key);
-    const mine = CUSTOM_ZH.get(name) || AI_ZH.get(name);
-    if(mine) zh = mine;
+    if(ZH_CLEAR.has(name)) zh = '';
     else {
+      const mine = CUSTOM_ZH.get(name) || AI_ZH.get(name);
+      if(mine) zh = mine;
+      else {
       const rec = DMAP[name];
       if(rec && rec.zh) zh = rec.zh;
       else if(known) zh = known;
       else {
         const alt = lookupTag(key);
         zh = (alt && alt.zh) || composeZh(key);
+      }
       }
     }
   }
@@ -5232,7 +5817,7 @@ function libVisibleList(){
     const c = libCat();
     list = c.tags.map((raw,i)=>({raw, i, n:normalizeTagName(raw)}));
   }
-  if(q) list = list.filter(x=>x.n.toLowerCase().includes(q) || libRowZh(x.raw, x.zh).includes(q) || x.raw.toLowerCase().includes(q));
+      if(q) list = list.filter(x=>x.n.toLowerCase().includes(q) || libRowZh(x.raw, x.zh).includes(q) || x.raw.toLowerCase().includes(q));
   if(onlyUsed) list = list.filter(x=>used.has(x.n));
   return {c: libCat(), list, q, onlyUsed, virtual, view:state.mgCat, used};
 }
@@ -5264,7 +5849,7 @@ function libRowHtml(row, ctx){
   }
   const zhHtml = zh ? '<span class="zh">' + esc(zh) + '</span>' : '';
   const delHtml = virtual ? '' : '<button class="x" data-i="' + i + '" title="从「' + esc(c.label) + '」删除">✕</button>';
-  return '<div class="lib-item' + added + '" data-i="' + i + '"' + (virtual?' data-all="1"':'') +
+  return '<div class="lib-item' + added + '" data-i="' + i + '"' + (virtual?' data-all="1"':' draggable="false"') +
     ' title="' + escRaw + (zh?' · ' + esc(zh):'') + '">' +
     '<span class="nm">' + escRaw + '</span>' + zhHtml + badge + delHtml + '</div>';
 }
@@ -5283,6 +5868,7 @@ function renderMgTags(){
   const catOf = key => catLabels.get(key) || key;
   const SRC_LABEL = {combo:'组合', 'translated-extra':'翻译', danbooru:'Danbooru', 'zh-lock':'保持英文'};
   const ctx = {virtual, view, used, c, catOf, SRC_LABEL};
+  box.classList.toggle('sortable', !virtual);
   // 任何一次新渲染都作废上一轮还没补完的任务，避免两批卡片串台
   libRenderPending = 0;
   const token = ++libRenderToken;
@@ -5334,6 +5920,178 @@ function libRenderRest(box, list, from, ctx, token){
     if(token !== libRenderToken) return;
     requestAnimationFrame(step);
   }));
+}
+/* ---------- 词库卡片拖动排序 ----------
+   只在具体分类（含自己建的用户分类）生效；汇总视图不算「分类内顺序」。
+   用 Pointer Events 而不靠原生拖拽，拖动途中仍能滚动网格，松手才落位。 */
+const libDrag = { pointerId:null, from:null, row:null, x:0, y:0, active:false, over:null, edgeAt:0, lastClientY:0, suppressClick:false, cleanup:null };
+function clearLibDropMarks(){
+  const box=$('#mgTags'); if(!box) return;
+  $$('.lib-item.over-before,.lib-item.over-after', box).forEach(el=>el.classList.remove('over-before','over-after'));
+  box.classList.remove('sorting');
+}
+function cancelLibDrag(){
+  if(libDrag.cleanup){ libDrag.cleanup(); libDrag.cleanup=null; }
+  if(libDrag.edgeRaf){ cancelAnimationFrame(libDrag.edgeRaf); libDrag.edgeRaf=0; }
+  clearLibDropMarks();
+  if(libDrag.row) libDrag.row.classList.remove('dragging');
+  Object.assign(libDrag,{pointerId:null,from:null,row:null,active:false,over:null,edgeAt:0,cleanup:null});
+}
+function clearLibClickSuppression(){ libDrag.suppressClick=false; }
+function bindLibDrag(box){
+  if(!box || box.dataset.sortBound==='1') return;
+  box.dataset.sortBound='1';
+  box.addEventListener('pointerdown', e=>{
+    if(e.button!==0 || (e.pointerType==='mouse' && !(e.buttons&1)) || e.target.closest('.x')) return;
+    if(libIsVirtual()) return;
+    const row=e.target.closest('.lib-item');
+    if(!row) return;
+    cancelLibDrag();
+    libDrag.pointerId=e.pointerId; libDrag.from=+row.dataset.i; libDrag.row=row;
+    libDrag.x=e.clientX; libDrag.y=e.clientY; libDrag.lastClientY=e.clientY;
+    libDrag.suppressClick=false;
+    const key=e.pointerId;
+    const onMove=ev=>{
+      if(!libDrag.row || ev.pointerId!==key) return;
+      if(ev.pointerType==='mouse' && !(ev.buttons&1)){ cancelLibDrag(); return; }
+      if(!libDrag.active && Math.hypot(ev.clientX-libDrag.x, ev.clientY-libDrag.y)<5) return;
+      if(!libDrag.active){
+        libDrag.active=true;
+        row.classList.add('dragging'); box.classList.add('sorting');
+        document.getSelection()?.removeAllRanges();
+        if(libRenderPending>0){ libRenderToken++; libRenderPending=0; }
+      }
+      ev.preventDefault();
+      libDrag.lastClientY=ev.clientY;
+      revealLibDrop(ev.clientX,ev.clientY);
+    };
+    const finish=ev=>{
+      if(!libDrag.row || ev.pointerId!==key) return;
+      const from=libDrag.from, over=libDrag.over, active=libDrag.active, ok=ev.type==='pointerup';
+      cancelLibDrag();
+      libDrag.pointerId=null;
+      if(!active) return;
+      libDrag.suppressClick=true;
+      setTimeout(clearLibClickSuppression,0);
+      if(ok && over) reorderLibTag(from,over);
+    };
+    const onBlur=()=>cancelLibDrag();
+    const onPointerCancel=ev=>{ if(ev.pointerId===key) finish(ev); };
+    window.addEventListener('pointermove',onMove,{passive:false});
+    window.addEventListener('pointerup',finish,{passive:true});
+    window.addEventListener('pointercancel',onPointerCancel,{passive:true});
+    window.addEventListener('blur',onBlur);
+    libDrag.cleanup=()=>{
+      window.removeEventListener('pointermove',onMove);
+      window.removeEventListener('pointerup',finish);
+      window.removeEventListener('pointercancel',onPointerCancel);
+      window.removeEventListener('blur',onBlur);
+    };
+  });
+}
+function revealLibDrop(clientX, clientY){
+  const box=$('#mgTags'); if(!box) return;
+  // 拖动项 pointer-events:none，因此命中一定是别的卡片；指针在下缘/上缘时逐帧滚动。
+  const hit=document.elementFromPoint(clientX, Math.max(0,Math.min(innerHeight-1,clientY)));
+  const rect=box.getBoundingClientRect();
+  const now=performance.now();
+  if(clientY<rect.top || clientY>rect.bottom){
+    const dir=clientY<rect.top ? -1 : 1;
+    if(now>(libDrag.edgeAt||0)){
+      box.scrollTop += dir*18;
+      libDrag.edgeAt=now+16;
+      cancelAnimationFrame(libDrag.edgeRaf);
+      const tick=()=>{
+        if(!libDrag.active || !libDrag.over) return;
+        box.scrollTop += dir*18;
+        libDrag.edgeRaf=requestAnimationFrame(tick);
+      };
+      libDrag.edgeRaf=requestAnimationFrame(tick);
+    }
+    return;
+  }
+  if(!hit || hit.closest('#mgTags')!==box || hit.closest('.x')){ return; }
+  let over=null;
+  const row=hit.closest('.lib-item');
+  if(row && !row.classList.contains('dragging')){
+    const r=row.getBoundingClientRect();
+    const to=+row.dataset.i;
+    const where=clientX > r.left+r.width/2 ? 'after' : 'before';
+    over={to,where};
+  } else if(now>=(libDrag.edgeAt||0)){
+    // 卡片间的缝隙/拖到行尾：按最近卡片落位，不丢目标。
+    let best=null, bestD=Infinity;
+    $$('.lib-item:not(.dragging)', box).forEach(el=>{
+      const r=el.getBoundingClientRect();
+      const dx=Math.max(r.left-clientX,0,clientX-r.right), dy=Math.max(r.top-clientY,0,clientY-r.bottom);
+      const d=Math.hypot(dx,dy);
+      if(d<bestD){ bestD=d; best=el; }
+    });
+    if(best){ const r=best.getBoundingClientRect(); over={to:+best.dataset.i, where:(clientY>r.bottom-4 && clientX>r.left+r.width/2)?'after':'before'}; }
+  }
+  if(!over && libDrag.over) over=libDrag.over;
+  libDrag.over=over;
+  clearLibDropMarks(); box.classList.add('sorting');
+  if(libDrag.row) libDrag.row.classList.add('dragging');
+  if(over){ const el=$(`#mgTags .lib-item[data-i="${over.to}"]`); if(el) el.classList.add(over.where==='after'?'over-after':'over-before'); }
+  if((clientY<rect.top+26 || clientY>rect.bottom-26) && now>(libDrag.edgeAt||0)){
+    box.scrollTop += clientY<rect.top+26 ? -Math.max(10, (rect.top+26-clientY)*0.6) : Math.max(10, (clientY-rect.bottom+26)*0.6);
+    libDrag.edgeAt=now+32;
+      cancelAnimationFrame(libDrag.edgeRaf);
+      libDrag.edgeRaf=requestAnimationFrame(function edgeScroll(){
+        if(!libDrag.active || !libDrag.lastClientY || !libDrag.over) return;
+      const y=libDrag.lastClientY, r=box.getBoundingClientRect();
+      if(y<r.top+26 || y>r.bottom-26){
+        box.scrollTop += y<r.top+26 ? -Math.max(10,(r.top+26-y)*0.6) : Math.max(10,(y-r.bottom+26)*0.6);
+        libDrag.edgeRaf=requestAnimationFrame(edgeScroll);
+      }
+    });
+  }
+}
+function reorderLibTag(from, over){
+  const c=libCat(), box=$('#mgTags');
+  if(!c || !box || libIsVirtual()) return;
+  if(from===over.to || from<0 || from>=c.tags.length || over.to<0 || over.to>=c.tags.length) return;
+  const before=c.tags.slice();
+  const target=c.tags[over.to];
+  if(!target) return;
+  const moved=c.tags.splice(from,1)[0];
+  // 目标就是拖动前指针下的那条；after 时插到它后面，before 时插到它前面。
+  const at=c.tags.indexOf(target);
+  c.tags.splice(at+(over.where==='after'?1:0),0,moved);
+  persistCats();
+  // 编辑器里已有这些标签时，按分类的新顺序一并重排（只挪本分类内的条目，其他标签留在原位）。
+  const movedEditor = syncEditorWithCategory(c, moved, target, over.where);
+  renderMgTags();
+  if(movedEditor) renderGroups();
+  renderCatTags($('#catQuery')?$('#catQuery').value:'');
+  const finalAt=c.tags.indexOf(moved);
+  toast(`「${c.label}」：已把 ${moved} 移到第 ${finalAt+1} 位${movedEditor?'，提示词顺序已同步':''}`);
+}
+function syncEditorWithCategory(c, movedRaw, targetRaw, where){
+  const ed=editor('paste');
+  if(ed.length<2) return false;
+  const keyOf=raw=>normalizeLibraryEntry(String(raw==null?'':raw));
+  const rank=new Map();
+  c.tags.forEach((raw,i)=>{ const k=keyOf(raw); if(k && !rank.has(k)) rank.set(k,i); });
+  const movedKey=keyOf(movedRaw), targetKey=keyOf(targetRaw);
+  const matched=[];
+  ed.forEach((t,i)=>{ if(rank.has(keyOf(t.n))) matched.push(i); });
+  if(matched.length<2) return false;
+  // 拖到别的分组：让编辑器里的被拖标签跟随目标槽位，才能真的在序列化时排到目标旁边。
+  if(movedKey!==targetKey && where){
+    const movedTag=ed.find(t=>keyOf(t.n)===movedKey);
+    const targetTag=ed.find(t=>keyOf(t.n)===targetKey);
+    if(movedTag && targetTag && slotOf(movedTag)!==slotOf(targetTag)){
+      movedTag.slot=slotOf(targetTag); movedTag.manualSlot=true;
+    }
+  }
+  const rows=matched.map(i=>({t:ed[i], old:i, order:rank.get(keyOf(ed[i].n)), i}));
+  const sorted=rows.slice().sort((a,b)=>a.order-b.order || a.old-b.old);
+  if(sorted.every((r,k)=>r.t===rows[k].t)) return false;
+  matched.forEach((pos,k)=>{ ed[pos]=sorted[k].t; });
+  state.selected.clear();
+  return true;
 }
 /* 计数与概览：与卡片渲染解耦，删除时只改文字，不重建 DOM */
 const LIB_VIEW_NAME = {[LIB_ALL]:'全部分类', [LIB_COMBO]:'组合描述词', [LIB_DAN]:'Danbooru'};
@@ -5387,6 +6145,8 @@ function editLibTag(btn, index){
     onSave:(newName, newZh, newCatKey)=>{
       const name = newName.trim();
       if(!name){ toast('标签名不能为空','warn'); return false; }
+      // 留空保存表示用户明确清空译名，要持久化并让所有展示/导出都不用旧中文。
+      const nextName = normalizeTagName(name);
       if(newCatKey !== c.key){
         // 移动分类：从旧分类摘掉、加入新分类
         const target = TAG_CATS.find(x=>x.key===newCatKey);
@@ -5397,17 +6157,17 @@ function editLibTag(btn, index){
       } else {
         c.tags[i] = normalizeLibraryEntry(name);
       }
-      // 译名写进自定义存储 + 词典，保证 chip / 搜索 / 备份都生效
-      const norm = normalizeTagName(name);
-      if(newZh && norm!==oldName) setCustomZh(norm, newZh);
+      // 译名写进自定义存储 + 词典，保证 chip / 搜索 / 备份、重启后都生效
+      const norm = nextName;
+      setCustomZh(norm, newZh);
       const rec = DMAP[norm] || registerTag(norm, newZh, 'general', true);
-      if(rec && newZh) rec.zh = newZh;
+      if(rec && rec.zh !== newZh) rec.zh = newZh;
       // 编辑器里已经存在的同名标签，名字或译名一起更新
       const ed = editor('paste');
       ed.forEach(t=>{
         if(t.n===oldName){
           if(norm !== oldName) t.n = norm;
-          if(newZh) t.zh = newZh;
+          t.zh = newZh;
         }
       });
       persistCats();
@@ -5429,11 +6189,10 @@ function editLibZh(btn){
     title:'修改中文译名',
     name, zh:oldZh, catKey:row.cats[0] && row.cats[0].key, zhOnly:true,
     onSave:(newName, newZh)=>{
-      if(!newZh){ toast('译名不能为空','warn'); return false; }
       setCustomZh(name, newZh);
       editor('paste').forEach(t=>{ if(t.n===name) t.zh = newZh; });
       renderMgTags(); renderGroups(); renderCatTags($('#catQuery')?$('#catQuery').value:'');
-      toast(`已把「${name}」的译名改为「${newZh}」`);
+      toast(newZh ? `已把「${name}」的译名改为「${newZh}」` : `已清除「${name}」的译名`);
       return true;
     }
   });
@@ -5454,9 +6213,9 @@ function openLibAddDlg(){
       if(target.tags.includes(norm)){ toast('「'+target.label+'」已有此标签','warn'); return false; }
       target.tags.push(norm);
       const n = normalizeTagName(name);
-      if(newZh) setCustomZh(n, newZh);
+      setCustomZh(n, newZh);
       const rec = DMAP[n] || registerTag(n, newZh, 'general', true);
-      if(rec && newZh) rec.zh = newZh;
+      if(rec && rec.zh !== newZh) rec.zh = newZh;
       persistCats();
       state.mgCat = target.key;
       renderMgCats(); renderMgTags();
@@ -5490,7 +6249,7 @@ function openLibEditDlg(ctx){
         ${zhOnly
           ? `<div class="dlg-row"><span class="k"><b>标签</b><small>${esc(ctx.name)}</small></span><span class="dlg-val" style="font-family:var(--mono);font-size:12.5px;color:var(--tx-1)">${esc(ctx.name)}</span></div>`
           : `<div class="dlg-row"><span class="k"><b>英文标签</b><small>下划线会自动转成空格</small></span><input class="dlg-in" id="libEdName" value="${esc(ctx.name)}" spellcheck="false" autocomplete="off" style="max-width:240px"></div>`}
-        <div class="dlg-row"><span class="k"><b>中文译名</b><small>${zhOnly?'改这里，或点「翻译」重新取':'留空按词库自动查'}</small></span><input class="dlg-in" id="libEdZh" value="${esc(ctx.zh||'')}" spellcheck="false" autocomplete="off" style="max-width:200px"><button class="btn sm ghost" id="libEdTr" title="按当前翻译引擎重新获取译名（只填进输入框，不会自动保存）">翻译</button></div>
+        <div class="dlg-row"><span class="k"><b>中文译名</b><small>留空保存即清除译名，不再显示中文；填写则自定义中文</small></span><input class="dlg-in" id="libEdZh" value="${esc(ctx.zh||'')}" spellcheck="false" autocomplete="off" style="max-width:200px"><button class="btn sm ghost" id="libEdTr" title="按当前翻译引擎重新获取译名（只填进输入框，不会自动保存）">翻译</button></div>
         ${zhOnly ? '' : `<div class="dlg-row"><span class="k"><b>所属分类</b></span><select class="dlg-in" id="libEdCat" style="max-width:240px">${catOpts}</select></div>`}
       </div>
       <div class="dlg-foot">
@@ -5655,8 +6414,9 @@ function mgCandidates(query){
     if(out.length > 400) break;
     const n = d.n;
     if(!n) continue;
-    const w = match(n, d.zh);
-    if(w >= 0) push(n, d.zh, w + 1);
+    const zh = dictZhOf(d);
+    const w = match(n, zh);
+    if(w >= 0) push(n, zh, w + 1);
   }
   out.sort((a,b)=> a.w - b.w || a.n.length - b.n.length || COLL.compare(a.n, b.n));
   return out.slice(0, 8);
@@ -5903,7 +6663,7 @@ function fullBuiltinTable(){
     const n = normalizeTagName(raw);
     if(!n || seen.has(n)) return;
     seen.add(n);
-    out.push({n, zh:zh||'', hot:0});
+    out.push({n, zh:ZH_CLEAR.has(n) ? '' : (zh||''), hot:0});
   };
   const td = window.TF_TAGDATA || {};
   (td.extra || []).forEach(r=>add(r[0], r[1]));
@@ -5914,22 +6674,25 @@ function fullBuiltinTable(){
 }
 /* 汇总「我们的译名」：自定义译名 + AI 翻译缓存 + 词库管理里手改过的 zh */
 function ourZhOf(n){
+  if(ZH_CLEAR.has(n)) return '';
   return CUSTOM_ZH.get(n) || AI_ZH.get(n) || '';
 }
 function ourTranslations(){
   const map = new Map();
-  AI_ZH.forEach((zh,n)=>{ if(zh) map.set(normalizeTagName(n), zh); });
-  CUSTOM_ZH.forEach((zh,n)=>{ if(zh) map.set(n, zh); });
+  AI_ZH.forEach((zh,n)=>{ const key=normalizeTagName(n); if(zh && !ZH_CLEAR.has(key)) map.set(key, zh); });
+  CUSTOM_ZH.forEach((zh,n)=>{ const key=normalizeTagName(n); if(zh && !ZH_CLEAR.has(key)) map.set(key, zh); });
   return map;
 }
 function zhSourceOf(name, builtinZh){
   const n = normalizeTagName(name);
+  if(ZH_CLEAR.has(n)) return '';
   if(ourZhOf(n)) return 'ours';
   if(builtinZh) return 'builtin';
   return '';
 }
 function pickZh(name, builtinZh, scope){
   const n = normalizeTagName(name);
+  if(ZH_CLEAR.has(n)) return '';
   const ours = ourZhOf(n);
   if(scope==='ours') return ours || '';
   if(scope==='missing') return '';
@@ -6328,7 +7091,7 @@ function resetDanbooru(){
     Object.keys(DMAP).forEach(k=>{ if(dropped.has(DMAP[k])) delete DMAP[k]; });
     for(let i=DICT.length-1; i>=0; i--){
       const rec = DICT[i];
-      if(dropped.has(rec)){ DICT_MEMBERS.delete(rec); DICT.splice(i,1); }
+      if(dropped.has(rec)){ DICT_MEMBERS.delete(rec); DICT.splice(i,1); dropZhName(rec); }
     }
   }
   toast(`已清空导入的 Danbooru 增量，回到内置词表${drop.length?`（清理 ${drop.length} 条外来词条）`:''}`,'warn');
@@ -6388,7 +7151,7 @@ function addTag(rec, block){
   if(lp){ n = lp.head; if(lp.w!=null && w===1) w = lp.w; }
   if(ed.some(t=>t.n===n && t.w===w && (t.kind||'')===(rec.kind||''))) return;
   snap();
-  const item = {...rec, n, zh:rec.zh||composeZh(n), cat:rec.cat||'general', w, s:rec.s||0, fav:false, hidden:false};
+  const item = {...rec, n, zh:ZH_CLEAR.has(n) ? '' : (rec.zh||composeZh(n)), cat:rec.cat||'general', w, s:rec.s||0, fav:false, hidden:false};
   let slot = inferredSlot(item);
   const b = block && BLOCK_MAP[block];
   if(b && !b.slots.includes(slot)){ slot = b.slots[0]; item.manualSlot=true; }
@@ -7230,15 +7993,15 @@ function setupTagInput(input, ac){
     for(const d of DICT){
       if(!d || !d.n) continue;
       const n = d.n.toLowerCase();
-      const zh = d.zh || '';
+      const zh = dictZhOf(d);
       let r = -1;
       if(n.startsWith(lq)) r = 0;
       else if(zh.startsWith(raw)) r = 1;
       else if(n.includes(lq)) r = 2;
       else if(zh.includes(raw)) r = 3;
-      if(r >= 0) hits.push({d, r});
+      if(r >= 0) hits.push({d, r, zh});
     }
-    acItems = hits.sort((a,b)=>a.r-b.r).slice(0,8).map(x=>x.d);
+    acItems = hits.sort((a,b)=>a.r-b.r).slice(0,8).map(x=>({...x.d, zh:x.zh}));
     if(!acItems.length){ ac.hidden=true; return; }
     acIndex = 0;
     ac.innerHTML = acItems.map((d,i)=>{
@@ -7258,7 +8021,7 @@ function setupTagInput(input, ac){
   };
   const commit = d=>{
     if(!d) return;
-    addTag({n:d.n, zh:d.zh, cat:d.cat, s:0}, state.pendingCat);
+    addTag({n:d.n, zh:dictZhOf(d), cat:d.cat, s:0}, state.pendingCat);
     state.pendingCat = null;
     input.value=''; ac.hidden=true; input.focus();
   };
@@ -7293,6 +8056,7 @@ function init(){
     renderQueue();
   });
   $('#qSearch').oninput=e=>{ state.q=e.target.value; renderQueue(); };
+  initQueueActions();
 
   $('#zhToggle').onclick=()=>{
     state.showZh=!state.showZh;
@@ -7409,7 +8173,6 @@ function init(){
   /* ============ 纯 Tag 页 ============ */
   $$('.rail [data-page]').forEach(b=>b.onclick=()=>setPage(b.dataset.page));
   $('#historyBtn').onclick=openDrawer;
-  $('#historyBtn2').onclick=openDrawer;
   $('#openHistory').onclick=openDrawer;
   $('#drawerClose').onclick=closeDrawer;
   $('#drawerMask').onclick=closeDrawer;
@@ -7463,17 +8226,18 @@ function init(){
   });
   // 卡片用事件委托：一次性渲染上千张时不必逐个绑定
   const libBox = $('#mgTags');
+  bindLibDrag(libBox);
   libBox.addEventListener('click', e=>{
     const del = e.target.closest('.lib-item .x');
     if(del){ e.preventDefault(); e.stopPropagation(); deleteLibTag(del); return; }
     // 点卡片正文 → 具体分类改名字/译名/分类；三个汇总视图只改中文译名
     const card = e.target.closest('.lib-item');
-    if(card){ libIsVirtual() ? editLibZh(card) : editLibTag(card); }
+    if(card && !libDrag.suppressClick){ libIsVirtual() ? editLibZh(card) : editLibTag(card); }
   });
   // 双击也进编辑（单击已经能进，这里只是让习惯双击的人也能用）
   libBox.addEventListener('dblclick', e=>{
     const card = e.target.closest('.lib-item');
-    if(card){ libIsVirtual() ? editLibZh(card) : editLibTag(card); }
+    if(card && !libDrag.suppressClick){ libIsVirtual() ? editLibZh(card) : editLibTag(card); }
   });
   // 右键卡片 → 编辑
   libBox.addEventListener('contextmenu', e=>{
@@ -7647,10 +8411,13 @@ function init(){
   window.onresize=()=>{ if(state.page==='wd') renderFrameSize(); };
   loadCustomZh();
   loadZhLock();
+  loadZhClear();
   loadTranslate();
   initCtxMenu();
-  bindTrDlg();
+  bindMiscUi();
   loadStore();
+  // 存档里的自建分类/改名/顺序加载完后，分类快捷栏要重建（卡片在 init 时已按当时默认分类绑定）
+  renderCatBar();
   /* 修复旧版本机翻覆盖词库中文留下的脏数据（如 1girl → 「1位女孩」），恢复成词库原译名 */
   try{ pruneAiZhOverBuiltin(); }catch(e){ /* 修复失败不影响启动 */ }
   try{ unlockLegacyEnZh(); }catch(e){ /* 解锁失败不影响启动 */ }

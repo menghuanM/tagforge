@@ -4,6 +4,10 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- 启用 WPF 只为拿到系统 WIC 的托管封装（System.Windows.Media.Imaging.BitmapDecoder）：
+         GDI+ 在 Windows 上不支持 WebP，反推预处理与缩略图需要回落 WIC 才能解码 WebP / AVIF 等格式。
+         不引入任何 NuGet 依赖，WPF 程序集只在首次解码 WebP 时才会被加载，不影响启动耗时。 -->
+    <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -16,7 +20,7 @@
     <Product>TagForge</Product>
     <AssemblyTitle>TagForge</AssemblyTitle>
     <Description>本地提示词标签编辑器</Description>
-    <Company>TagForge</Company>
+    <Company>dreampen</Company>
     <Version>1.1.0</Version>
     <FileVersion>1.1.0.0</FileVersion>
     <AssemblyVersion>1.1.0.0</AssemblyVersion>
@@ -33,6 +37,13 @@
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 启用 UseWPF 后 SDK 的隐式 using 集合会切到 WPF 那套（不含 System.Net.Http / System.IO），
+         这里显式补回来，避免 MainForm 里的 HttpClient、File 等类型失去隐式命名空间。 -->
+    <Using Include="System.Net.Http" />
+    <Using Include="System.IO" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
