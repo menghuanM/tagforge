@@ -1192,7 +1192,7 @@
       </div>
       <div class="m-foot">
         <span class="grow"></span>
-        <button class="btn sm" data-close>完成</button>
+        <button class="btn sm" id="setDone">完成</button>
       </div>
     `, 'tf-set-modal', () => {
       // 关闭设置：撤掉给外部用的切页钩子（表单随 mask 一起销毁，没有需要归还的节点）
@@ -1236,6 +1236,21 @@
       const pane = panes.find((p) => p.dataset.pane === s.key);
       if (pane && typeof s.bind === 'function') s.bind(pane, mask);
     });
+
+    /* 完成 = 保存并关闭：翻译分区不再有单独的「保存」按钮。
+       先读表单写入 trCfg 并持久化，再触发头部关闭按钮走 showModal 的正规关闭流程。 */
+    const doneBtn = mask.querySelector('#setDone');
+    if (doneBtn) doneBtn.onclick = () => {
+      const trPane = panes.find((p) => p.dataset.pane === 'translate');
+      if (trPane && trPane.querySelector('#trEngine')) {
+        if (typeof trReadForm === 'function') trReadForm(trPane);
+        if (typeof saveTranslate === 'function') saveTranslate();
+        if (typeof toast === 'function') toast('设置已保存');
+      }
+      const closeBtn = mask.querySelector('.m-head [data-close]');
+      if (closeBtn) closeBtn.click();
+      else mask.remove();
+    };
   }
 
   TF.about = showAbout;

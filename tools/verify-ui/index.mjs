@@ -45,7 +45,7 @@ const SUITES = [
   {
     key: 'translate',
     file: 'verify-translate-fallback.mjs',
-    label: '免费翻译回退（额度用尽 / 自动切换 / 邮箱参数）',
+    label: '免费翻译回退与设置保存（额度用尽 / 自动切换 / 邮箱参数 / 完成即保存）',
     needsBrowser: true,
   },
   {

@@ -77,6 +77,49 @@ try {
   })()`);
   check('MyMemory request carries the optional email (de parameter)', /[?&]de=verify%40example\.com/.test(urlHasEmail.seen), urlHasEmail);
 
+  // 5) 设置弹窗：翻译分区没有单独的「保存」按钮；底部「完成」负责保存并关闭。
+  const doneFlow = await ev(`(async () => {
+    trCfg.engine = 'free'; trCfg.freeProvider = 'mymemory'; trCfg.freeEmail = '';
+    if (typeof TF.settings !== 'function') return { error: 'TF.settings missing' };
+    TF.settings('translate');
+    await new Promise(r => setTimeout(r, 80));
+    const mask = document.querySelector('.tf-mask');
+    if (!mask) return { error: 'settings mask did not open' };
+    const pane = mask.querySelector('.tf-pane[data-pane="translate"]');
+    if (!pane) return { error: 'translate pane missing' };
+    const hasTrSave = !!pane.querySelector('#trSave') || !!mask.querySelector('#trSave');
+    const hasDone = !!mask.querySelector('#setDone');
+    const mailEl = pane.querySelector('#trFreeEmail');
+    const provEl = pane.querySelector('#trFreeProvider');
+    if (mailEl) mailEl.value = 'done@example.com';
+    if (provEl) provEl.value = 'google';
+    const done = mask.querySelector('#setDone');
+    if (done) done.click();
+    await new Promise(r => setTimeout(r, 60));
+    const stillOpen = !!document.querySelector('.tf-mask');
+    const stored = JSON.parse(localStorage.getItem('tagforge.translate') || '{}');
+    const cfg = stored.cfg || {};
+    return { hasTrSave, hasDone, stillOpen, storedMail: cfg.freeEmail, storedProv: cfg.freeProvider, cfgMail: trCfg.freeEmail };
+  })()`);
+  check('translate pane has no separate save; Done saves and closes', !doneFlow.error && doneFlow.hasTrSave === false && doneFlow.hasDone === true && doneFlow.stillOpen === false && doneFlow.storedMail === 'done@example.com' && doneFlow.storedProv === 'google' && doneFlow.cfgMail === 'done@example.com', doneFlow);
+
+  const reopened = await ev(`(async () => {
+    TF.settings('translate');
+    await new Promise(r => setTimeout(r, 80));
+    const mask = document.querySelector('.tf-mask');
+    const pane = mask && mask.querySelector('.tf-pane[data-pane="translate"]');
+    const out = {
+      mail: pane ? pane.querySelector('#trFreeEmail').value : null,
+      prov: pane ? pane.querySelector('#trFreeProvider').value : null,
+      hasTrSave: !!(pane && pane.querySelector('#trSave')),
+      hasDone: !!(mask && mask.querySelector('#setDone'))
+    };
+    const x = mask && mask.querySelector('.m-head [data-close]');
+    if (x) x.click();
+    return out;
+  })()`);
+  check('reopened settings show saved email/provider and still no old save button', reopened.mail === 'done@example.com' && reopened.prov === 'google' && reopened.hasTrSave === false && reopened.hasDone === true, reopened);
+
   await ev(`(() => { if(window.__trFetchOrig) window.fetch = window.__trFetchOrig; localStorage.removeItem('tagforge.translate'); return true; })()`);
   assert.equal(p.errors.length, 0, 'page errors: ' + p.errors.join('\n'));
   console.log('PAGE ERRORS: none');

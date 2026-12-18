@@ -1651,7 +1651,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;heigh
       <button class="btn sm ghost" id="trTest">测试连接</button>
       <span id="trMeta" class="tr-meta"></span>
       <span class="grow"></span>
-      <button class="btn sm primary" id="trSave">保存</button>
     </div>
   </div>
 </template>
@@ -2683,7 +2682,7 @@ function trReadForm(root){
    不传则退回 document，保持 Web 侧行为不变。 */
 function bindTrForm(root){
   const q = sel=>trForm(sel, root);
-  if(!q('#trSave')) return;
+  if(!q('#trTest')) return;
   q('#trEnable').onclick = ()=>{ trCfg.enabled = !trCfg.enabled; q('#trEnable').classList.toggle('on', trCfg.enabled); q('#trMeta').textContent = trCfg.enabled ? '' : '已停用'; };
   /* 已有中文一律不被翻译覆盖，这项不再提供开关 */
   q('#trEngine').onchange = ()=>applyTrEngineUI(root);
@@ -2693,8 +2692,6 @@ function bindTrForm(root){
     q('#trBase').value = p.base;
     q('#trModel').value = p.model;
   };
-  /* 保存后不再关窗口：设置弹窗本身由「完成 / Esc / 点遮罩」关闭，这里只提示结果 */
-  q('#trSave').onclick = ()=>{ trReadForm(root); saveTranslate(); toast('翻译设置已保存'); };
   q('#trTest').onclick = async ()=>{
     trReadForm(root);
     const meta = q('#trMeta');
